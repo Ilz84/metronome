@@ -82,7 +82,7 @@ lanes — либо это две подзадачи, либо задача по�
 - **Зависит:** T0.1
 - **Что сделать:** перечень подкоманд (`start`, `doctor`, `status`, `task new|take|heartbeat|release|list`,
   `verdict new`, `merge`, `lang`, `upgrade`), rc-коды, формат вывода (строка «next»), machine-readable
-  state (`.metronome/state.json`), место бинаря (`.metronome/metronome`, POSIX sh, поверх `claim.py`),
+  state (`.metronome/state/state.json`), место бинаря (`.metronome/metronome`, POSIX sh, поверх `claim.py`),
   требования идемпотентности. Явно зафиксировать: реестр — заменяемый backend за контрактом подкоманд.
 - **Критерий приёмки:** спека покрывает rab §15, §7.3.
 
@@ -202,7 +202,7 @@ lanes — либо это две подзадачи, либо задача по�
 - **Зачем:** rab §15 — агент не парсит прозу.
 - **Зона (L2):** `kit/metronome`
 - **Зависит:** T2.1
-- **Что сделать:** единый `.metronome/state.json` (и чтение claims), который читают `doctor`/`status`.
+- **Что сделать:** единый `.metronome/state/state.json` (и чтение claims), который читают `doctor`/`status`.
 - **Критерий приёмки:** `doctor`/`status` работают только от state, без парсинга markdown.
 
 ---
