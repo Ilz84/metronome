@@ -28,7 +28,8 @@ Dogfood-сценарий `status → update → diff PROJECT.md → uninstall` �
 **Постскриптум по CI:** первый прогон после T6.2 был красным не из-за кода продукта:
 на Ubuntu предустановленный shellcheck валил `STA-7` (7 предупреждений), на Windows
 хуки без `eol=lf` получали CRLF и валили `STA-5`. Исправлено: `.gitattributes`
-помечает `kit/hooks/*` как LF, `STA-7` сделан opt-in.
+помечает `kit/hooks/*` как LF, `STA-7` сделан opt-in. CI на `2ed082c` — success
+(lint, dogfood, test ubuntu/windows).
 
 ## 2. Дефекты §4–§5
 

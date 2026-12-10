@@ -3,7 +3,7 @@
 > Дата: 2026-12-10. Для агента, продолжающего в новой сессии.
 > Репозиторий: `/data/data/com.termux/files/home/play_ground/OPC_PROJECTS/metronome`.
 > Ветка `main`; актуальный HEAD — `git log -1 --oneline`.
-> История: `47be197` (T6.2), `71be8db` (HANDOFF), затем фикс CI/преемственности.
+> История: `47be197` (T6.2), `71be8db` (HANDOFF), `2ed082c` (фикс CI), далее docs.
 > **Не коммитить и не пушить без явной просьбы владельца.**
 
 ## 0. Как продолжить (прочитай первым)
@@ -31,7 +31,7 @@
   `metronome doctor` — `READY`.
 - **Указатель аудита:** `.metronome/PROJECT.md` §6 теперь ссылается на `review/rab.md` и
   `works/rab_reconcile.md` (прежний `works/rab_latest.md` не существовал).
-- **CI-фикс (после `71be8db`):** `.gitattributes` помечает `kit/hooks/*` как `eol=lf`
+- **CI-фикс (коммит `2ed082c`):** `.gitattributes` помечает `kit/hooks/*` как `eol=lf`
   (Windows checkout больше не делает CRLF); `STA-7` стал настоящим opt-in через
   `METRONOME_SHELLCHECK=1`, потому что на ubuntu-runner предустановлен shellcheck и тест
   падал на 7 предупреждениях. Причины красного CI: STA-7 (Ubuntu) и STA-5 (Windows).
@@ -73,7 +73,8 @@ Skip: T4.2 (verdict hook не реализован — вариант А), `ruff
 
 CI был красным на `ad046cc`, `47be197`, `71be8db`: на Ubuntu
 предустановленный shellcheck валил STA-7, на Windows CRLF в хуках валил STA-5. Оба места
-исправлены; зелёный прогон ожидается на новом HEAD.
+исправлены в `2ed082c`; CI на этом коммите зелёный (lint, dogfood, test ubuntu/windows —
+success).
 
 Dogfood-сценарий на чистом клоне воспроизведён: `status → update → git diff PROJECT.md → uninstall`
 — rc 0, `PROJECT.md` не изменён, `uninstall` не оставил следов установщика.
@@ -92,7 +93,7 @@ Linux/Windows Git Bash; в CI ожидается `72 passed, 2 skipped` (T4.2 + 
 
 ## 4. Следующие шаги
 
-1. Убедиться, что CI на новом HEAD зелёный (ожидается `72 passed, 2 skipped`).
+1. При новых изменениях убедиться, что CI на новом HEAD зелёный (эталон — `2ed082c`).
 2. Опционально: T4.2 (verdict hook) — сейчас осознанно не реализован, `stage4` самоснимается.
 3. Опционально, отдельными задачами: §5.1 (`dev-ids.txt` для `standard`/`lite`),
    §5.4 (pipefail, подтверждение `uninstall`, drift-check в `status`), §5.5 (гигиена
