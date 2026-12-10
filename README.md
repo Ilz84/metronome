@@ -32,8 +32,8 @@ metronome/                 # этот репозиторий; его корен�
 ## Установка (в целевой проект)
 
 ```sh
-# 1. получить kit (любым способом: клон или копия каталога)
-git clone --depth 1 <URL-этого-репо> /tmp/metronome
+# 1. получить kit
+git clone --depth 1 https://github.com/Ilz84/metronome.git /tmp/metronome
 
 # 2. поставить в проект (по умолчанию — в текущий каталог)
 cd /path/to/your/project
