@@ -1,0 +1,14 @@
+{
+  "task_id": "t1",
+  "owner": "termux-01",
+  "pc_id": "termux-01",
+  "branch": "agent/termux-01/t1",
+  "started_at": "2026-12-10T21:41:29Z",
+  "heartbeat_at": "2026-12-10T21:41:29Z",
+  "ttl_seconds": 1800,
+  "head": null,
+  "head_branch": null,
+  "progress": "",
+  "prev_owners": [],
+  "note": ""
+}
