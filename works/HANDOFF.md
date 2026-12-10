@@ -2,13 +2,13 @@
 
 > Дата: 2026-12-10. Для агента, продолжающего в новой сессии.
 > Репозиторий: `/data/data/com.termux/files/home/play_ground/OPC_PROJECTS/metronome`.
-> Ветка `main`; `HEAD` и `origin/main` — `ad046cc` (`docs: обновить HANDOFF после коммита c343486`).
+> Ветка `main`; T6.2 закоммичен в `47be197` и запушен в `origin/main`.
 > **Не коммитить и не пушить без явной просьбы владельца.**
 
 ## 1. Что сделано
 
 Поверх `b2c148a` закоммичены волны 3–6 (`c343486`), затем обновлён этот handoff (`ad046cc`).
-Дополнительно в рабочем дереве (не закоммичено):
+Дополнительно (коммит `47be197`, запушен):
 
 - **T6.2 reconcile:** создан `works/rab_reconcile.md` — карта `review/rab.md` §4.1–§4.6 и
   §5.1–§5.5 → статус/доказательство/остаток; таблица волн 0–6; принятые остатки.
@@ -71,9 +71,7 @@ Linux/Windows Git Bash; в CI ожидается `72 passed, 2 skipped` (T4.2 + 
 
 ## 4. Следующие шаги
 
-1. По явной команде владельца закоммитить T6.2: `.github/workflows/ci.yml`,
-   `.metronome/PROJECT.md`, `.metronome/config/dev-ids.txt`, `works/rab_reconcile.md`,
-   `works/HANDOFF.md`; запушить и посмотреть CI (ruff/shellcheck на Linux).
+1. Посмотреть CI на `47be197` (ruff/shellcheck на Linux; ожидается `72 passed, 2 skipped`).
 2. Опционально: T4.2 (verdict hook) — сейчас осознанно не реализован, `stage4` самоснимается.
 3. Опционально, отдельными задачами: §5.1 (`dev-ids.txt` для `standard`/`lite`),
    §5.4 (pipefail, подтверждение `uninstall`, drift-check в `status`), §5.5 (гигиена
