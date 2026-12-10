@@ -99,8 +99,8 @@ metronome/                 # этот репозиторий (распростр
   .gitattributes .gitignore
   PROJECT.md               # [U] специфика проекта (update не перезаписывает)
   core/                    # [M] ядро: CORE.md, hooks/, tools/, templates/
-  docs/<lang>/             # [M] SETUP, METHODOLOGY, ROLES, COORDINATION
-  config/                  # [U] device, dev-ids.txt, protected
+  docs/<lang>/             # [M] SETUP + METHODOLOGY/ROLES (standard) + COORDINATION (full)
+  config/                  # [U] device, protected (+ dev-ids.txt in full)
   state/                   # [S] state.json, tmp/
 ```
 
@@ -139,6 +139,12 @@ sh install.sh uninstall [target]
 `target` по умолчанию — текущий каталог. Новая установка: `profile=standard`,
 `lang=en`; `update` сохраняет значения из манифеста, пока их не переопределили.
 
+**Профили.** `lite` — правила, хуки и CLI без процесса; `standard` (по умолчанию) —
+плюс карточки, вердикты, METHODOLOGY/ROLES, но без реестра; `full` — плюс реестр
+`claims`. Команды `task take/heartbeat/release/list` работают только в `full`;
+в `standard`/`lite` координация — карточки и непересекающиеся зоны записи. Набор
+установленных документов зависит от профиля — ядро объясняет это в `CORE.md`.
+
 ## Снятие
 
 ```sh
@@ -161,7 +167,8 @@ sh /tmp/metronome/install.sh uninstall /path/to/your/project
 
 - ветка `claims` на remote (по умолчанию защищена от удаления локальным
   хуком — снимайте её на хостинге, если она вам не нужна);
-- `agents/` (карточки, вердикты, dev-ids) в истории основной ветки;
+- `agents/` (карточки и вердикты) в истории основной ветки;
+- `.metronome/config/dev-ids.txt` в истории, если использовали `full`;
 - локальные конфиги `metronome.*` на каждом устройстве;
 - шимы вроде `CLAUDE.md`, если вы их создавали.
 

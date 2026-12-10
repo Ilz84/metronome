@@ -77,6 +77,34 @@ def test_doc1_every_documented_path_exists(target_repo, install, repo_src):
 
 
 @pytest.mark.stage1
+def test_doc3_standard_en_first_run_is_honest(target_repo, install, git_cmd, write_file,
+                                              run_metronome):
+    """DOC-3 (T1.5/T5.1): the default standard/en install has no dead first-run path."""
+    repo = target_repo("docs3")
+    assert install(repo, "profile=standard", "lang=en").returncode == 0
+    write_file(repo, ".metronome/PROJECT.md", "# Project\n\nREAL SPEC\n")
+    write_file(repo, ".metronome/config/device", "id=pc-01\nemail=pc-01@example.com\n")
+    assert git_cmd(repo, "add", "-A").returncode == 0
+    assert git_cmd(repo, "commit", "-m", "install").returncode == 0
+
+    start = run_metronome(repo, ["start"])
+    assert start.returncode == 0, start.stdout + start.stderr
+    assert "READY" in start.stdout
+    assert "task new" in start.stdout, "standard first run must point at card creation"
+
+    take = run_metronome(repo, ["task", "take", "t1"])
+    assert take.returncode == 4, "registry commands must fail clearly without profile=full"
+    assert "profile=full" in take.stdout
+
+    for rel in ("core/CORE.md", "docs/en/SETUP.md", "docs/en/METHODOLOGY.md",
+                "docs/en/ROLES.md", "core/templates/task-card.md",
+                "core/templates/verdict.md"):
+        assert (repo / ".metronome" / rel).is_file(), f"standard is missing {rel}"
+    for rel in ("docs/en/COORDINATION.md", "core/tools/claim.py", "config/dev-ids.txt"):
+        assert not (repo / ".metronome" / rel).exists(), f"standard must not ship {rel}"
+
+
+@pytest.mark.stage1
 def test_doc2_no_broken_manual_worktree_recipe(repo_src):
     """DOC-2 (§4.3, §13/Ф0.4): the broken manual worktree command is gone."""
     coord = repo_src / "kit" / "docs" / "en" / "COORDINATION.md"

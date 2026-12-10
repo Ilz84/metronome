@@ -74,7 +74,8 @@ Metronome — фреймворк: гарантируем **дисциплину*
   `core/**`, `docs/<lang>/**`, `manifest.txt`); U (`PROJECT.md`, `config/**`) и
   S (`state/**`) не трогать; прежние решения по `AGENTS.md` (created/injected) и
   `core.hooksPath` **сохраняются**.
-- **status:** блок/хуки/коллизии/версия — на один экран.
+- **status:** `sh install.sh status` — блок/хуки/коллизии/версия на один экран;
+  `metronome status` — снимок `state.json` (install/hooks/device/claims) и `next:`.
 - **uninstall:** снять блок (и файл, если был создан нами), удалить M-зону, вернуть
   `core.hooksPath`, **проверка остатков**; U (`PROJECT.md`, `config/`) и S (`state/`)
   сохраняются.
@@ -106,7 +107,7 @@ Metronome — фреймворк: гарантируем **дисциплину*
    строка «не редактируй вручную» внутри блока.
 3. **Дрейф реализаций установщика** (sh + ps1 + py) → **один** POSIX sh; `claim.py`
    остаётся единственным опциональным дополнением; канонический путь взятия задачи —
-   git-процедура в COORDINATION.md.
+   CLI (`metronome task ...`) поверх `claim.py`; ручная git-процедура не документируется.
 
 ## 7. Prior art (что скопировали и что пропустили)
 

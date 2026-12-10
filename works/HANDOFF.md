@@ -1,123 +1,170 @@
-# HANDOFF — состояние разработки metronome
+# HANDOFF — состояние и порядок работ
 
-> Дата: 2026-12-10. Для агента, продолжающего в новой сессии.
+> Дата: 2026-12-11. Для агента, впервые открывшего репозиторий.
 > Репозиторий: `/data/data/com.termux/files/home/play_ground/OPC_PROJECTS/metronome`.
 > Ветка `main`; актуальный HEAD — `git log -1 --oneline`.
-> История: `47be197` (T6.2), `71be8db` (HANDOFF), `2ed082c` (фикс CI), далее docs.
-> **Не коммитить и не пушить без явной просьбы владельца.**
+> **Не коммитить, не пушить и не двигать теги без явной просьбы владельца.**
 
-## 0. Как продолжить (прочитай первым)
+## 0. Прочитай первым
 
-- План волн 0–6 выполнен; активных карточек нет. `metronome start` может написать
-  `pick a task card...` — это ожидаемо: каталога `agents/` в репозитории нет.
-- Что сделано и что осталось — §1 и §4; сверка §4/§5 аудита — `works/rab_reconcile.md`.
-- Остатки приняты владельцем: код под них без отдельного решения не расширять.
-- `origin` — https без credential helper, обычный `git push` упадёт. Push:
-  `git push git@github.com:Ilz84/metronome.git main`, затем обновить tracking-ref:
-  `git fetch git@github.com:Ilz84/metronome.git main:refs/remotes/origin/main`.
-  Менять URL/helper можно только по просьбе владельца.
+Это **source-репозиторий kit'а**, а не потребительский проект. Порядок чтения:
 
-## 1. Что сделано
+1. Преамбула `AGENTS.md` — ценности и источник правды.
+2. Этот файл — состояние и порядок следующих работ.
+3. `.metronome/PROJECT.md` — команды, врата, горячие файлы.
+4. `kit/docs/en/CORE.md` (канон) — правила ядра; `kit/docs/ru/CORE.md` — перевод.
 
-Поверх `b2c148a` закоммичены волны 3–6 (`c343486`), затем обновлён этот handoff (`ad046cc`).
-Дополнительно (коммиты `47be197`, `71be8db`):
+`works/main_upd_plan.md` — **историческая карта** волн 0–6, не текущий бэклог.
+`works/spec_*.md` — архив спек; открывай только по конкретной задаче.
+`.metronome/` — dogfood-установка: вручную не редактируй. После правок `kit/`
+выполни `sh install.sh update .`.
 
-- **T6.2 reconcile:** создан `works/rab_reconcile.md` — карта `review/rab.md` §4.1–§4.6 и
-  §5.1–§5.5 → статус/доказательство/остаток; таблица волн 0–6; принятые остатки.
-- **CI финализирован:** в `.github/workflows/ci.yml` убран `env.STAGES` и селектор
-  `pytest -m`; dogfood-джоба больше не гейтится `stage5`. Все стадии идут в каждом прогоне.
-- **Идентичность устройства:** создан `.metronome/config/device` (gitignored) с
-  `id=termux-01`; устройство зарегистрировано в `.metronome/config/dev-ids.txt` (tracked).
-  `metronome doctor` — `READY`.
-- **Указатель аудита:** `.metronome/PROJECT.md` §6 теперь ссылается на `review/rab.md` и
-  `works/rab_reconcile.md` (прежний `works/rab_latest.md` не существовал).
-- **CI-фикс (коммит `2ed082c`):** `.gitattributes` помечает `kit/hooks/*` как `eol=lf`
-  (Windows checkout больше не делает CRLF); `STA-7` стал настоящим opt-in через
-  `METRONOME_SHELLCHECK=1`, потому что на ubuntu-runner предустановлен shellcheck и тест
-  падал на 7 предупреждениях. Причины красного CI: STA-7 (Ubuntu) и STA-5 (Windows).
+## 1. Ценности (кратко)
 
-Основные группы предыдущих волн:
+- **Методология долговечнее реестра.** Реестр — заменяемый backend; ценность — дисциплина.
+- **Честность важнее обещаний.** Механизм, поручень и дисциплина называются своими именами.
+- **Один владелец, N устройств, M агентов.** Multi-account — вне scope.
+- **Английское ядро — канон**, `ru` — поддерживаемый перевод.
+- **Простота.** Одна правда живёт в одном месте; новые спеки не больше, чем нужно.
 
-- **T1.1/T1.6:** `install.sh` — CRLF-устойчивая запись/удаление managed-блока без потери хвоста;
-  `kit/tools/claim.py` — расширено распознавание contention (`incorrect old value`, `stale info`,
-  `cannot lock ref`, `reference already exists`).
-- **T3.2/T3.3:** профильная секция `metronome:profile-process` в `AGENTS-BLOCK.md` и
-  `AGENTS-BLOCK.ru.md`; `install.sh` вырезает её для `profile=lite`.
-- **T3.4:** en-набор без кириллицы, en/ru-паритет fenced-блоков и inline-code; шаблоны §7
-  переведены на канонический `.metronome/config/device` с fallback на `git config`.
-- **T4.1/T3.5/T5.3:** README/DESIGN — layout=2, M/U/S ownership, позиционирование, честное снятие;
-  COORDINATION §8 — merge без merge queue; RESEARCH — ограничения merge queue.
-- **T5.4:** `CHANGELOG.md` (0.1.0 + diff managed-блока).
-- **T5.5 dogfood:** в репозитории установлен `.metronome/` (`profile=full lang=ru`), заполнен
-  `.metronome/PROJECT.md`, `AGENTS.md` содержит managed-блок. `core.hooksPath=.metronome/core/hooks`.
-- **T6.1:** тесты, CI, `pyproject.toml`, `.python-version`; в `.gitattributes` добавлен
-  `kit/metronome text eol=lf`.
+Подробно: `README.md` («Для кого», «Механизм и дисциплина») и `DESIGN.md`.
 
-`AGENTS.md` и `.metronome/` отслеживаются (dogfood). `.metronome/.gitignore` исключает
-`config/device` и `state/`.
+## 2. Где что лежит
 
-## 2. Проверки
+- `kit/` — распространяемое ядро (canonical en); `install.sh` — установщик (POSIX sh).
+- `.metronome/` — dogfood-установка этого репозитория (`profile=full lang=ru`).
+- `review/rab.md` — исходный аудит; `works/rab_reconcile.md` — сверка §4/§5 на момент T6.2.
+- `tests/` + `.github/workflows/ci.yml` — гейты; `VERSION`, `CHANGELOG.md` — релиз.
 
-Последний полный прогон (Termux, venv Python 3.14):
+## 3. Текущее состояние
 
-```sh
-.venv/bin/pytest -q
-# 71 passed, 3 skipped in 208.93s
-```
+Волны 0–6 структурно закрыты, но не все их критерии выполнены; остатки перечислены
+в §5. Приёмка T6.2 была самоприёмкой, поэтому следующие шаги начинаются с
+восстановления доверия к релизу и с реального прогона методологии.
 
-Skip: T4.2 (verdict hook не реализован — вариант А), `ruff` (локально недоступен) и
-`shellcheck` (opt-in, не включён; в CI тоже skip). Синтаксис: `sh -n install.sh`,
-`dash -n install.sh`, `sh -n kit/metronome`,
-`python3 -m py_compile kit/tools/claim.py` — rc 0. Паритет: `python tests/parity.py --root .` — ok.
-`metronome doctor` — READY.
+Проход наведения порядка (2026-12-11) приводит документы к реальности:
 
-CI был красным на `ad046cc`, `47be197`, `71be8db`: на Ubuntu
-предустановленный shellcheck валил STA-7, на Windows CRLF в хуках валил STA-5. Оба места
-исправлены в `2ed082c`; CI на этом коммите зелёный (lint, dogfood, test ubuntu/windows —
-success).
+- `AGENTS.md` получил user-owned преамбулу: source-репозиторий, ценности, источник
+  правды, запрет ручной правки `.metronome/`.
+- `works/main_upd_plan.md` помечен как историческая карта; этот файл — оперативный.
+- Профильные документы больше не обещают `standard`/`lite` того, чего в них нет:
+  `dev-ids.txt`, `COORDINATION.md`, `claim.py`, `task take` — только `full`.
+- Убрана host-specific строка про `write` из `CORE.md`; `COORDINATION.md` знает rc 3
+  (`contended`); `DESIGN.md` больше не называет ручную git-процедуру каноном.
+- `metronome start` при отсутствии карточек предлагает создать карточку, а не искать
+  несуществующий каталог.
+- Merge-гейт больше не принимает вердикт с `REJECT`; неудачный squash-commit не даёт
+  ложный `MERGED`.
+- Вердикт привязан к содержимому: `merge` отклоняет коммиты после проверенного SHA,
+  если они трогают не-`agents/` пути, и сверяет patch-id проверенного дифа с
+  squash-дифом. Инвариант «что проверили, то и влили» проверяется после squash.
+- `REL-2` проверяет все теги `v*`, а не только тег на HEAD; legacy-тег без `CHANGELOG`
+  обязан быть описан в текущем `CHANGELOG`. `DOC-3` проверяет first-run `standard/en`.
+- В CI убран декоративный шаг shellcheck (он ничего не запускал); shellcheck остаётся
+  opt-in через `METRONOME_SHELLCHECK=1`.
 
-Dogfood-сценарий на чистом клоне воспроизведён: `status → update → git diff PROJECT.md → uninstall`
-— rc 0, `PROJECT.md` не изменён, `uninstall` не оставил следов установщика.
+Точные результаты проверок — в §6 (рабочий HEAD до коммита).
 
-Окружение: глобального Python 3.12 нет, `uv sync --dev` на Termux падает (maturin/Rust для
-`aarch64-linux-android`); используется `.venv`. `ruff` локально не проверен. CI рассчитан на
-Linux/Windows Git Bash; в CI ожидается `72 passed, 2 skipped` (T4.2 + shellcheck opt-in; ruff там есть).
+## 4. Порядок следующих работ
 
-## 3. Тег
+Правило: **одна волна = карточка + вердикт другой роли + зелёные гейты + обновление
+этого файла.** Не начинай шаг N+1, пока шаг N не принят. Не переставляй шаги без
+причины, записанной здесь.
 
-- По решению владельца (2026-12-10) тег `v0.1.0` **остаётся на `affb1ec`**; перестановка и
-  `push --force` не выполняются.
-- Расхождение с `CHANGELOG.md` (0.1.0 описывает более поздний код) зафиксировано в
-  `works/rab_reconcile.md`. `REL-1` его не ловит: тест проверяет теги только на HEAD;
-  CI `release-check` на таком теге упал бы.
+**Закрыто в pass 2 (2026-12-11), не переделывать:**
 
-## 4. Следующие шаги
+- ✅ **Вердикт ↔ squash (rab §13/Ф0.6).** `merge` отклоняет не-`agents/` коммиты
+  после проверенного SHA и сверяет patch-id проверенного дифа с squash-дифом.
+  Доказательство: `tests/test_cli_cycle.py::test_cli6_merge_rejects_code_after_verdict`,
+  happy path — `test_cli1_full_cycle`.
+- ✅ **First-run `standard/en`.** Документы профилей честны, `start` ведёт к `task new`,
+  `task take` даёт явный rc 4. Доказательство: `tests/test_docs_integrity.py::test_doc3_standard_en_first_run_is_honest`.
+- ✅ **REL-2.** Все теги `v*` проверяются на согласованность `VERSION`/`CHANGELOG`;
+  legacy-пробел `v0.1.0` описан в `CHANGELOG`. Доказательство:
+  `tests/test_release_integrity.py::test_rel2_tags_are_honest`.
 
-1. При новых изменениях убедиться, что CI на новом HEAD зелёный (эталон — `2ed082c`).
-2. Опционально: T4.2 (verdict hook) — сейчас осознанно не реализован, `stage4` самоснимается.
-3. Опционально, отдельными задачами: §5.1 (`dev-ids.txt` для `standard`/`lite`),
-   §5.4 (pipefail, подтверждение `uninstall`, drift-check в `status`), §5.5 (гигиена
-   `.gitignore`/`CORE.md`), T5.5 demo-волна, T3.2 (router ≤15 строк).
-4. Обновлять этот handoff при новых изменениях.
+**Осталось, по порядку:**
 
-## 5. Полезные команды
+1. **Доверие к релизу (решение владельца).** Прогнать §6 на текущем HEAD; по решению
+   владельца поставить `v0.1.1` на текущий HEAD (без force и без перестановки
+   `v0.1.0`); `v0.1.0` остаётся на `affb1ec` как исторический факт.
+   - Критерий: `release-check` проходит на новом теге; расхождение описано, а не скрыто.
+
+2. **Доказать методологию демо-волной (нужен коммит).** Создать
+   `agents/demo/tasks/t1.md` и `agents/demo/verdicts/t1.md`, провести полный цикл
+   `task new → take → heartbeat → verdict → merge → release` на реальной мелкой правке
+   (например, гигиена `.gitignore`).
+   - Критерий: в истории есть `agents/**`, вердикт с APPROVE и SHA, событие merge в
+     `state.json`, ветка задачи удалена; dogfood перестаёт быть формальным.
+
+3. **Опционально / осознанно отклонить.** Не расширять scope без владельца:
+   T4.2 verdict hook — отклонить (advisory); микрохарднинг установщика — только при
+   реальном дефекте; router ≤15 строк — косметика; `/_t*/` в `.gitignore` — убрать
+   при удобном случае. Новые изменения = код + тест, без новых многотомных спек.
+
+Шаги 1–2 требуют коммита/тега и потому не выполняются агентом без явной просьбы
+владельца. Всё, что можно было закрыть без коммита, закрыто в pass 2.
+
+## 5. Известные ограничения (не прятать)
+
+- Тег `v0.1.0` указывает на старый `affb1ec`; `CHANGELOG.md` в теге отсутствует.
+  `REL-2` проверяет все теги и требует, чтобы legacy-пробел был описан в текущем
+  `CHANGELOG`; следующий релиз — `v0.1.1` (шаг 1).
+- `standard` по умолчанию **не содержит реестра**: `task take/heartbeat/release/list`
+  требуют `full`. Это осознанный дизайн, теперь честно описанный в доках.
+- Демо-волны нет: dogfood проверяет install/update/uninstall, но не полный цикл
+  задачи и вердикта.
+- Инвариант «вердикт ↔ squash» обеспечен patch-id-сверкой; при конфликтах/base-дрейфе
+  `merge` останавливается и требует ручного разбора (это безопасный отказ).
+- Shellcheck — opt-in; в CI нет притворного шага.
+- На Termux полный pytest может превышать 60-секундные таймауты отдельных тестов;
+  это флейк окружения, а не продуктовый дефект (повтор одиночного теста проходит).
+- `.gitignore` содержит `/_t*/`; `CORE.md` больше не содержит host-specific строк.
+
+## 6. Гейты и команды
 
 ```sh
 # тесты
 .venv/bin/pytest -q
+# паритет en/ru
+.venv/bin/python tests/parity.py --root .
+# синтаксис
+sh -n install.sh && dash -n install.sh && sh -n kit/metronome
+python3 -m py_compile kit/tools/claim.py
+# dogfood
+.metronome/metronome doctor
+.metronome/metronome status
+# синхронизация dogfood после правок kit/
+sh install.sh update .
 # shellcheck (opt-in)
 METRONOME_SHELLCHECK=1 .venv/bin/pytest -q tests/test_static.py::test_sta7_shellcheck
-# паритет en/ru
-python tests/parity.py --root .
-# dogfood-проверка
-.metronome/metronome doctor
-# состояние установки
-.metronome/metronome status
-# обновление dogfood-установки (U/S сохраняются)
-sh install.sh update .
 # push (origin — https без credentials)
 git push git@github.com:Ilz84/metronome.git main
 ```
 
-Не удалять `.metronome/state/` и `config/device` при отладке; не коммитить `.venv`, `__pycache__`,
-`state/`, `config/device`. Секретов в изменениях нет.
+DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
+нет висячих путей; правило живёт в одном месте.
+
+**Последняя проверка (2026-12-11, рабочий HEAD до коммита):** `pytest` — 75 passed,
+3 skipped (287.77 с; скипы: opt-in T4.2, ruff, shellcheck); `parity.py` — ok; `sh -n`/
+`dash -n`/`py_compile` — rc 0; `git diff --check` — rc 0; dogfood `update` — ok,
+`doctor` — READY, `start` ведёт к `metronome task new`; синхронизация `.metronome/`
+с `kit/` проверена `diff`; кириллицы в `kit/**/en` нет. Полный pytest на Termux иногда
+упирается в 60-секундные таймауты git-операций (`test_lif2`, `HKP-5`, `PSH-2`); повтор
+одиночных тестов проходит. Один прогон оставил зависшие `git-receive-pack`; после их
+снятия полный прогон зелёный.
+
+## 7. Ограничения работы
+
+- Горячие файлы правит только Оркестратор: `install.sh`, `kit/metronome`,
+  `kit/hooks/pre-push`, `kit/hooks/prepare-commit-msg`, `AGENTS-BLOCK*.md`,
+  `VERSION`, `CHANGELOG.md`.
+- Не удалять `.metronome/state/` и `config/device` при отладке; не коммитить `.venv`,
+  `__pycache__`, `state/`, `config/device`.
+- Не менять URL/credential helper git без просьбы владельца; push только по ssh.
+- Секретов в изменениях нет.
+
+## 8. Обновление этого файла
+
+При закрытии волны: обнови §3 (что стало правдой), §5 (что осталось), §4 (следующий
+шаг) и §6 (последние проверки). Не превращай файл в журнал: история — в git.

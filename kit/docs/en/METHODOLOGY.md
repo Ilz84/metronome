@@ -16,7 +16,8 @@ A wave is a package of tasks for one backlog item. The Orchestrator:
 
 - The reading bundle comes from the card (AGENTS.md, `PROJECT.md`, specific files).
   Do not read the whole repository for one task.
-- Branch `agent/<dev-id>/<task-id>-<topic>`, claimed through the registry (`COORDINATION.md`).
+- Branch `agent/<dev-id>/<task-id>-<topic>`; in `full`, claimed through the registry
+  (`COORDINATION.md`); in `standard`, the card is the coordination.
 - Execute with self-prompting: first a rough working skeleton, then refinement.
 - One writer per zone; you do not touch hot files.
 
@@ -41,7 +42,7 @@ A wave is a package of tasks for one backlog item. The Orchestrator:
 
 - Tasks in one wave are independent; on a shared dependency, the blocking one goes first.
 - Two tasks on one PC - use `git worktree`.
-- Synchronization points are only merge and the registry, with no "sync calls".
+- Synchronization points are only merge and, in `full`, the registry; no "sync calls".
 
 ## 6. Errors and escalation
 

@@ -47,6 +47,7 @@ def test_cli1_full_cycle(bare_remote, git_cmd, install, write_file, run_metronom
     assert start.returncode == 0, start.stderr
     assert "READY" in start.stdout
     _assert_next(start)
+    assert "task new" in start.stdout
 
     new = run_metronome(repo, ["task", "new", "t1", "--wave", "w1", "--zone", "tests/"])
     events.append(new)
@@ -104,6 +105,94 @@ def test_cli1_full_cycle(bare_remote, git_cmd, install, write_file, run_metronom
 
     for res in events:
         _assert_next(res)
+
+
+@pytest.mark.stage2
+def test_cli5_merge_rejects_reject(bare_remote, git_cmd, install, write_file, run_metronome):
+    """CLI-5: merge refuses a REJECT verdict and never reports MERGED."""
+    remote = bare_remote("cli5")
+    repo = _ready_repo(remote, git_cmd, install, write_file, "a")
+
+    assert run_metronome(repo, ["start"]).returncode == 0
+
+    new = run_metronome(repo, ["task", "new", "t1", "--wave", "w1", "--zone", "tests/"])
+    assert new.returncode == 0, new.stderr
+
+    git_cmd(repo, "add", "-A")
+    git_cmd(repo, "commit", "-m", "task card")
+    git_cmd(repo, "push", "origin", "main")
+
+    take = run_metronome(repo, ["task", "take", "t1"])
+    assert take.returncode == 0, take.stderr
+
+    assert git_cmd(repo, "checkout", "-B", "agent/pc-01/t1", "origin/main").returncode == 0
+    write_file(repo, "tests/impl.txt", "work\n")
+    git_cmd(repo, "add", "tests/impl.txt")
+    git_cmd(repo, "commit", "-m", "work")
+    assert git_cmd(repo, "push", "-u", "origin", "agent/pc-01/t1").returncode == 0
+
+    head = git_cmd(repo, "rev-parse", "HEAD").stdout.strip()
+    verdict = run_metronome(repo, ["verdict", "new", "t1", "--sha", head])
+    assert verdict.returncode == 0, verdict.stderr
+
+    verdict_path = repo / "agents/w1/verdicts/t1.md"
+    text = read_text(verdict_path).replace("**APPROVE** | **REJECT**", "**REJECT** - not ready")
+    verdict_path.write_text(text, encoding="utf-8", newline="\n")
+    git_cmd(repo, "add", "agents/w1/verdicts/t1.md")
+    git_cmd(repo, "commit", "-m", "verdict")
+    git_cmd(repo, "push", "origin", "agent/pc-01/t1")
+
+    merge = run_metronome(repo, ["merge", "t1", "--base", "main"])
+    assert merge.returncode != 0
+    assert "MERGED" not in merge.stdout
+    assert "REJECT" in merge.stdout
+
+    base_log = git_cmd(repo, "log", "--format=%s", "main").stdout
+    assert "merge(t1)" not in base_log
+
+
+@pytest.mark.stage2
+def test_cli6_merge_rejects_code_after_verdict(bare_remote, git_cmd, install, write_file,
+                                                run_metronome):
+    """CLI-6 (§13/Ф0.6): a verdict cannot approve later, unreviewed code."""
+    remote = bare_remote("cli6")
+    repo = _ready_repo(remote, git_cmd, install, write_file, "a")
+
+    assert run_metronome(repo, ["start"]).returncode == 0
+    new = run_metronome(repo, ["task", "new", "t1", "--wave", "w1", "--zone", "tests/"])
+    assert new.returncode == 0, new.stderr
+    git_cmd(repo, "add", "-A")
+    git_cmd(repo, "commit", "-m", "task card")
+    git_cmd(repo, "push", "origin", "main")
+
+    assert run_metronome(repo, ["task", "take", "t1"]).returncode == 0
+    assert git_cmd(repo, "checkout", "-B", "agent/pc-01/t1", "origin/main").returncode == 0
+
+    write_file(repo, "tests/impl.txt", "reviewed\n")
+    git_cmd(repo, "add", "tests/impl.txt")
+    git_cmd(repo, "commit", "-m", "reviewed work")
+    assert git_cmd(repo, "push", "-u", "origin", "agent/pc-01/t1").returncode == 0
+
+    head = git_cmd(repo, "rev-parse", "HEAD").stdout.strip()
+    verdict = run_metronome(repo, ["verdict", "new", "t1", "--sha", head])
+    assert verdict.returncode == 0, verdict.stderr
+    verdict_path = repo / "agents/w1/verdicts/t1.md"
+    text = read_text(verdict_path).replace("**APPROVE** | **REJECT**", "**APPROVE** - ok")
+    verdict_path.write_text(text, encoding="utf-8", newline="\n")
+    git_cmd(repo, "add", "agents/w1/verdicts/t1.md")
+    git_cmd(repo, "commit", "-m", "verdict")
+    assert git_cmd(repo, "push", "origin", "agent/pc-01/t1").returncode == 0
+
+    write_file(repo, "tests/late.txt", "unreviewed\n")
+    git_cmd(repo, "add", "tests/late.txt")
+    git_cmd(repo, "commit", "-m", "late unreviewed work")
+    assert git_cmd(repo, "push", "origin", "agent/pc-01/t1").returncode == 0
+
+    merge = run_metronome(repo, ["merge", "t1", "--base", "main"])
+    assert merge.returncode != 0
+    assert "MERGED" not in merge.stdout
+    assert "after the reviewed sha" in merge.stdout
+    assert "merge(t1)" not in git_cmd(repo, "log", "--format=%s", "main").stdout
 
 
 @pytest.mark.stage2

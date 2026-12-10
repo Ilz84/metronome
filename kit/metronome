@@ -526,7 +526,17 @@ cmd_start() {
         _t=$(printf '%s\n' "$st_claims_mine" | awk -F'|' 'NF { print $1; exit }')
         next "resume $_t: metronome task heartbeat $_t"
     else
-        next "pick a task card in agents/<wave>/tasks/, then run: metronome task take <task-id>"
+        _has_card=
+        for _f in "$root"/agents/*/tasks/*.md; do
+            [ -f "$_f" ] && { _has_card=$_f; break; }
+        done
+        if [ -n "$_has_card" ]; then
+            next "pick a task card in agents/<wave>/tasks/, then run: metronome task take <task-id>"
+        elif [ "$profile" = lite ]; then
+            next "read .metronome/docs/$lang/SETUP.md, fill .metronome/PROJECT.md, then start work"
+        else
+            next "create a task card: metronome task new <task-id> --wave <wave> --zone <paths>"
+        fi
     fi
     exit 0
 }
@@ -1120,10 +1130,17 @@ cmd_merge() {
         merge_abort "verdict for '$tid' not found (agents/<wave>/verdicts/$tid.md)" \
             "metronome verdict new $tid"
     fi
-    if ! grep -q 'APPROVE' "$root/$vfile" 2>/dev/null; then
-        merge_abort "verdict does not contain APPROVE" \
-            "resolve the review findings, then re-run: metronome verdict new $tid"
+    _decision=$(grep -E '^\*\*(APPROVE|REJECT)\*\*' "$root/$vfile" 2>/dev/null | sed -n '1p')
+    _n_decisions=$(grep -cE '^\*\*(APPROVE|REJECT)\*\*' "$root/$vfile" 2>/dev/null || true)
+    [ -n "$_n_decisions" ] || _n_decisions=0
+    if [ "$_n_decisions" -ne 1 ]; then
+        merge_abort "verdict must contain exactly one decision line (found $_n_decisions)" \
+            "fix the verdict decision line, then re-run: metronome verdict new $tid"
     fi
+    case "$_decision" in
+        *REJECT*) merge_abort "verdict decision is REJECT" \
+            "resolve the review findings, then re-run: metronome verdict new $tid" ;;
+    esac
     vsha=$(grep -oE '[0-9a-f]{40}' "$root/$vfile" 2>/dev/null | sed -n 1p || true)
     head_sha=$(git rev-parse "$tbranch" 2>/dev/null || true)
     if [ -z "$vsha" ]; then
@@ -1131,7 +1148,12 @@ cmd_merge() {
     fi
     if [ "$vsha" != "$head_sha" ]; then
         if git merge-base --is-ancestor "$vsha" "$head_sha" 2>/dev/null; then
-            err "warning: verdict sha $vsha is an ancestor of HEAD $head_sha (verdict commit on top)"
+            # Only verdict metadata (agents/) may be committed after the reviewed sha.
+            _after=$(git diff --name-only "$vsha" "$head_sha" -- . ':(exclude)agents' 2>/dev/null | sed -n 1p)
+            if [ -n "$_after" ]; then
+                merge_abort "branch has commits after the reviewed sha touching non-agent paths (first: $_after)" \
+                    "re-run: metronome verdict new $tid on the current HEAD"
+            fi
         else
             merge_abort "verdict sha (${vsha}) is not part of branch HEAD (${head_sha:-none})" \
                 "push the reviewed branch or re-run: metronome verdict new $tid"
@@ -1156,6 +1178,7 @@ cmd_merge() {
         say "  fetch origin $base"
         say "  checkout $base"
         say "  merge --squash $tbranch"
+        say "  verify squash diff == reviewed diff (excluding agents/)"
         say "  commit -m \"$msg\""
         say "  push origin $base"
         say "MERGED $tid -> $base (dry-run, squash @$sha8)"
@@ -1171,10 +1194,27 @@ cmd_merge() {
         git checkout --quiet "$base" 2>/dev/null \
             || merge_abort "checkout $base failed" "resolve manually"
         [ "$i" -gt 1 ] && git reset --hard --quiet "origin/$base" 2>/dev/null || true
+        _base_before=$(git rev-parse HEAD 2>/dev/null || true)
+        [ -n "$_base_before" ] || merge_abort "cannot resolve base HEAD" "resolve manually"
+        _mb=$(git merge-base "$_base_before" "$tbranch" 2>/dev/null || true)
+        [ -n "$_mb" ] || merge_abort "cannot find merge-base with $tbranch" "resolve manually"
+        # The reviewed diff is the verdict sha against its merge-base; agents/ is
+        # verdict metadata, not reviewed content.
+        _want=$(git diff --binary "$_mb" "$vsha" -- . ':(exclude)agents' 2>/dev/null \
+            | git patch-id --stable 2>/dev/null | awk '{print $1}' | sed -n 1p)
         if ! git merge --squash --quiet "$tbranch" 2>/dev/null; then
             merge_abort "merge --squash hit conflicts" "resolve conflicts, commit, push manually"
         fi
-        git commit --quiet -m "$msg" || true
+        if ! git commit --quiet -m "$msg" 2>/dev/null; then
+            merge_abort "squash commit failed (nothing to commit?)" "inspect the branch and retry"
+        fi
+        _got=$(git diff --binary "$_base_before" HEAD -- . ':(exclude)agents' 2>/dev/null \
+            | git patch-id --stable 2>/dev/null | awk '{print $1}' | sed -n 1p)
+        if [ "$_want" != "$_got" ]; then
+            git reset --hard --quiet "$_base_before" 2>/dev/null || true
+            merge_abort "squashed content differs from the reviewed diff" \
+                "re-run: metronome verdict new $tid on the merged content"
+        fi
         if git push --quiet origin "$base" 2>/dev/null; then
             event_add "merge" "$tid" 0 MERGED
             state_write

@@ -29,7 +29,7 @@
 ## 3. Ветки и защита
 
 - **Основная ветка:** <master | main | …>
-- **Ветка-реестр задач:** claims
+- **Ветка-реестр задач:** claims (только `full`)
 - **Защищённые ветки** (хук `.metronome/core/hooks/pre-push`): <master main claims>
   (файл `.metronome/config/protected`, по одной ветке на строку; переходный
   фолбэк — `git config metronome.protected "master main claims"`)
@@ -50,11 +50,12 @@
 ## 6. Бэклог и планы
 
 - **Бэклог/план проекта:** <PLAN.md>
-- **Где живут карточки задач:** `agents/<wave>/tasks/<task-id>.md`
-- **Где живут вердикты:** `agents/<wave>/verdicts/<task-id>.md`
+- **Где живут карточки задач:** `agents/<wave>/tasks/<task-id>.md` (`standard`/`full`;
+  в `lite` карточек нет)
+- **Где живут вердикты:** `agents/<wave>/verdicts/<task-id>.md` (`standard`/`full`)
 
 ## 7. Реестр устройств
 
-- Файл: `.metronome/config/dev-ids.txt` (заведи свой id до первой работы).
+- Только `full`: `.metronome/config/dev-ids.txt` (заведи свой id до первой работы).
 - На устройстве: `.metronome/config/device` (`id=`, `email=`); переходный fallback —
   `git config metronome.devId/email`.

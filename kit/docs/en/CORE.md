@@ -6,16 +6,18 @@ to; project specifics live in `PROJECT.md`, procedures in `docs/<lang>/`.
 ## 1. Session start
 
 - First time on this device: `.metronome/docs/<lang>/SETUP.md`.
-- Your dev-id: `.metronome/config/device` (`id=`), fallback `git config metronome.devId`;
-  the shared registry of all ids is `.metronome/config/dev-ids.txt`.
+- Your dev-id: `.metronome/config/device` (`id=`), fallback `git config metronome.devId`.
+  The shared id registry `.metronome/config/dev-ids.txt` ships only with `profile=full`.
 - Confirm the base is green: run the check command from `.metronome/PROJECT.md`.
-- Working alongside others? Claim a task in the registry first - never share one task.
+- Working alongside others? In `full`, claim a task in the registry first - never share
+  one task. In `standard`/`lite` there is no registry: cards and write zones are the
+  coordination, and the "one task" rule is discipline, not a distributed lock.
 - Read only the bundle named in your task card, not the whole repository.
 
 ## 2. Hard rules (must)
 
 - Environment: run only the commands from `.metronome/PROJECT.md` (run, test, lint).
-- After every file write: parse/smoke-check; the `write` tool can corrupt files.
+- After every file write: run the parse/smoke-check named in `.metronome/PROJECT.md`.
 - Boundaries: touch paths inside the project only; shell only from the allowlist.
 - User-facing strings: language of the project audience, no jargon or stack traces.
 - Privacy: private repository content never goes to external APIs/search/LLMs
@@ -27,19 +29,23 @@ to; project specifics live in `PROJECT.md`, procedures in `docs/<lang>/`.
 - Never: `force-push`; delete protected branches; tags/GitHub Releases without the
   owner's approval; commit secrets or personal configs.
 
-## 3. Task protocol (parallel work across devices)
+## 3. Task protocol (standard and full)
+
+`lite` ships rules, hooks and the CLI but no cards/verdicts. The protocol below is
+for `standard` and `full`; the registry steps are `full` only.
 
 1. Card first: `agents/<wave>/tasks/<task-id>.md`. The Orchestrator places it on the
    main branch before pickup; it defines the write zone, gates, and dependencies.
 2. Branch: `agent/<dev-id>/<task-id>-<topic>` off the main branch.
-3. Atomic claim (exactly one winner): `metronome task take <task-id>`. Details in
-   `.metronome/docs/<lang>/COORDINATION.md`; backend `.metronome/core/tools/claim.py`.
-   A rejected push means the task is taken - do not take it.
+3. `full` only - atomic claim (exactly one winner): `metronome task take <task-id>`.
+   Details in `.metronome/docs/<lang>/COORDINATION.md`; backend
+   `.metronome/core/tools/claim.py`. A rejected push means the task is taken - do not
+   take it. In `standard` the card itself is the coordination; there is no lock.
 4. Read only the bundle listed in the card.
-5. While working: update heartbeat/checkpoint regularly and push your branch.
+5. While working (`full`): update heartbeat/checkpoint regularly and push your branch.
 6. Done: gates (`PROJECT.md`) -> verdict APPROVE by another role -> squash-merge ->
    release -> delete the task branch.
-7. A stale task (expired lease) is taken over per `COORDINATION.md`.
+7. `full` only: a stale task (expired lease) is taken over per `COORDINATION.md`.
 
 ## 4. Gates
 
@@ -49,9 +55,9 @@ until the next merge. Do not hardcode numbers. If gates fail, fix them in the sa
 
 ## 5. Review and attribution
 
-- Review is done by another role, never the author. The verdict file
-  `agents/<wave>/verdicts/<task-id>.md` records the checked commit SHA, gate commands,
-  and return codes.
+- Review (`standard`/`full`) is done by another role, never the author. The verdict
+  file `agents/<wave>/verdicts/<task-id>.md` records the checked commit SHA, gate
+  commands, and return codes. `lite` has no verdict step.
 - Single account: GitHub approve is unavailable, so acceptance = green gates + verdict.
   A PR is optional.
 - Attribution: branch `agent/<dev-id>/...` plus the `Co-Authored-By` trailer (set by
@@ -65,5 +71,7 @@ until the next merge. Do not hardcode numbers. If gates fail, fix them in the sa
 
 - `.metronome/PROJECT.md` - project specifics, commands, gates, hot files.
 - `.metronome/core/CORE.md` - this file (core rules).
-- `.metronome/docs/<lang>/{SETUP,COORDINATION,ROLES,METHODOLOGY}.md` - procedures.
-- `.metronome/core/templates/*` - task card, verdict, and other templates.
+- `.metronome/docs/<lang>/SETUP.md` - device/project setup (all profiles).
+- `.metronome/docs/<lang>/{METHODOLOGY,ROLES}.md` - process docs (`standard`/`full`).
+- `.metronome/docs/<lang>/COORDINATION.md` - registry and merge serialization (`full`).
+- `.metronome/core/templates/{task-card,verdict}.md` - process templates (`standard`/`full`).

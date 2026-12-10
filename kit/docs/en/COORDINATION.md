@@ -1,5 +1,8 @@
 # COORDINATION.md - parallel agent work
 
+> Installed with `profile=full`. `standard` and `lite` coordinate through cards and
+> write zones only; this file and the registry are absent there.
+
 A mechanism for coordinating several agents over one repository **across
 devices**: a task is claimed by **exactly one** agent; progress is not lost on
 handover; a crashed agent does not block the queue. The basis is a separate git
@@ -116,7 +119,9 @@ python .metronome/core/tools/claim.py release <task-id> --owner <dev-id>
 ```
 
 Return codes: `0` - success; `2` - `held_by_other` (taken, **do not claim**);
-`1` - error (no git, invalid id, network/address - fix it, it is not "taken").
+`3` - `contended` (a concurrent push won the race; retry later, this is **not**
+"taken"); `1` - error (no git, invalid id, network/address - fix it, it is not
+"taken").
 
 Variables: `METRONOME_CLAIMS_REMOTE/BRANCH/DIR`,
 `METRONOME_AGENT_NAME/METRONOME_AGENT_EMAIL` (identity of registry commits).

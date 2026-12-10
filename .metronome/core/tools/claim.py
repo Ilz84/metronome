@@ -549,7 +549,7 @@ def op_reap(args):
             print(f"push failed: {err}", file=sys.stderr)
             return RC_ERROR
     print("CONTENDED reap", file=sys.stderr)
-    return RC_ERROR
+    return RC_CONTENDED
 
 
 def _safe_json(text):

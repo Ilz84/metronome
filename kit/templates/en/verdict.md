@@ -5,8 +5,8 @@
 - **Branch:** `agent/<dev-id>/<task-id>-<topic>`
 
 > The reviewer creates this file - **another role, not the author**. One writer
-> per file. The verdict is bound to a specific SHA: what was reviewed and what was
-> merged are the same thing.
+> per file. The verdict is bound to a specific SHA; merge checks that the
+> squashed diff matches the reviewed diff, so what was reviewed is what was merged.
 
 ## Gates (run by the reviewer)
 

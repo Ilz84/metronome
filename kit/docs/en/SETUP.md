@@ -19,9 +19,10 @@ the file or the field is missing, it falls back to `git config metronome.email`,
 then `git config metronome.noreply` (canonical `ID+login` gets
 `@users.noreply.github.com` appended); if none is set, no trailer is added.
 
-Add your id to `.metronome/config/dev-ids.txt` as well - this is the shared
-registry of all device ids, not the current device's identity (do not reuse
-someone else's id: a shared id breaks remote co-ownership coordination).
+Add your id to `.metronome/config/dev-ids.txt` as well - this file ships only with
+`profile=full` and is the shared registry of all device ids, not the current device's
+identity (do not reuse someone else's id: a shared id breaks remote co-ownership
+coordination).
 
 ## 2. Hooks
 
@@ -39,8 +40,8 @@ trigger is a forced `git push` to a protected branch.
 > **Important.** `core.hooksPath` does **not** merge with `.git/hooks` or with
 > third-party hook managers (husky/lefthook/pre-commit). If they are already in
 > use, the installer warns and does **not** enable the hooks; then either keep the
-> protection as a rule or wire the hook chain manually. `.metronome/metronome status`
-> always reports this.
+> protection as a rule or wire the hook chain manually. `.metronome/metronome doctor`
+> reports this.
 
 Also list the protected branches in `.metronome/config/protected` (one per line;
 the hook reads this file, the transitional fallback is `git config metronome.protected`):
@@ -73,9 +74,11 @@ Do not duplicate rules in shims - only link to AGENTS.md.
 
 ## 5. Merge serialization
 
-Merge queue is unavailable to a personal repository; serialization comes from the
-non-overlapping write zones and atomic claim by construction, the merge ritual, and
-optional server rules - see `.metronome/docs/<lang>/COORDINATION.md` §8.
+`full` profile only: merge queue is unavailable to a personal repository;
+serialization comes from the non-overlapping write zones and atomic claim by
+construction, the merge ritual, and optional server rules - see
+`.metronome/docs/<lang>/COORDINATION.md` §8. With `standard`, cards and non-overlapping
+write zones are the serialization; there is no registry.
 
 ## 6. Installation check
 

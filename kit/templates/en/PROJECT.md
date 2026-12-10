@@ -30,7 +30,7 @@ list.
 ## 3. Branches and protection
 
 - **Main branch:** <master | main | …>
-- **Task registry branch:** claims
+- **Task registry branch:** claims (`full` profile only)
 - **Protected branches** (the `.metronome/core/hooks/pre-push` hook): <master main claims>
   (file `.metronome/config/protected`, one branch per line; the transitional
   fallback is `git config metronome.protected "master main claims"`)
@@ -51,11 +51,12 @@ List the commands that must be green before merge, and the expected result:
 ## 6. Backlog and plans
 
 - **Project backlog/plan:** <PLAN.md>
-- **Where task cards live:** `agents/<wave>/tasks/<task-id>.md`
-- **Where verdicts live:** `agents/<wave>/verdicts/<task-id>.md`
+- **Where task cards live:** `agents/<wave>/tasks/<task-id>.md` (`standard`/`full`;
+  `lite` has no cards)
+- **Where verdicts live:** `agents/<wave>/verdicts/<task-id>.md` (`standard`/`full`)
 
 ## 7. Device registry
 
-- File: `.metronome/config/dev-ids.txt` (add your id before the first work).
+- `full` profile only: `.metronome/config/dev-ids.txt` (add your id before the first work).
 - On the device: `.metronome/config/device` (`id=`, `email=`); transitional fallback —
   `git config metronome.devId/email`.

@@ -30,12 +30,7 @@ jobs:
             [ -f "$f" ] || continue
             sh -n "$f"
           done
-      - name: shellcheck
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-          files="install.sh kit/hooks/pre-push kit/hooks/prepare-commit-msg"
-          [ -f kit/metronome ] && files="$files kit/metronome"
-          # shellcheck $files   # enable after cleaning warnings (STA-7)
+      # shellcheck is opt-in locally (METRONOME_SHELLCHECK=1); CI does not pretend to run it.
 
   test:
     strategy:

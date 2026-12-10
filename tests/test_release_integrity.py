@@ -29,3 +29,35 @@ def test_rel1_version_changelog_tag(workspace_root, git_cmd):
     tags = git_cmd(workspace_root, "tag", "--points-at", "HEAD").stdout.split()
     if tags:
         assert f"v{version}" in tags, f"HEAD tag(s) {tags} do not match v{version}"
+
+
+@pytest.mark.stage5
+def test_rel2_tags_are_honest(workspace_root, git_cmd):
+    """REL-2 (§7.5, rab §13/Ф0.6): every release tag is self-consistent or its gap
+    is documented in the current CHANGELOG (legacy tags created before CHANGELOG)."""
+    tags = [t for t in git_cmd(workspace_root, "tag", "--list", "v*").stdout.split() if t]
+    assert tags, "expected at least one release tag"
+
+    current_changelog = read_text(workspace_root / "CHANGELOG.md")
+    for tag in tags:
+        version = tag[1:]
+        assert re.fullmatch(r"\d+\.\d+\.\d+", version), f"bad tag name: {tag}"
+
+        tagged_version = git_cmd(workspace_root, "show", f"{tag}:VERSION")
+        assert tagged_version.returncode == 0, f"{tag} has no VERSION file"
+        assert tagged_version.stdout.strip() == version, (
+            f"{tag} contains VERSION={tagged_version.stdout.strip()!r}"
+        )
+
+        has_changelog = git_cmd(
+            workspace_root, "cat-file", "-e", f"{tag}:CHANGELOG.md"
+        ).returncode == 0
+        if has_changelog:
+            tagged_changelog = git_cmd(workspace_root, "show", f"{tag}:CHANGELOG.md").stdout
+            assert re.search(rf"^##\s+{re.escape(version)}\b", tagged_changelog, re.M), (
+                f"{tag} has no CHANGELOG section for {version}"
+            )
+        else:
+            assert tag in current_changelog, (
+                f"legacy tag {tag} has no CHANGELOG; the current CHANGELOG must document the gap"
+            )
