@@ -2,13 +2,25 @@
 
 > Дата: 2026-12-10. Для агента, продолжающего в новой сессии.
 > Репозиторий: `/data/data/com.termux/files/home/play_ground/OPC_PROJECTS/metronome`.
-> Ветка `main`; последний коммит и `origin/main` — `c343486` (`feat: dogfood, CHANGELOG и фиксы тестов (волны 5–6)`).
+> Ветка `main`; `HEAD` и `origin/main` — `ad046cc` (`docs: обновить HANDOFF после коммита c343486`).
 > **Не коммитить и не пушить без явной просьбы владельца.**
 
 ## 1. Что сделано
 
-Поверх `b2c148a` финализированы волны 3–6; изменения закоммичены в `c343486` и запушены в
-`origin/main`. Рабочее дерево чистое. Основные группы:
+Поверх `b2c148a` закоммичены волны 3–6 (`c343486`), затем обновлён этот handoff (`ad046cc`).
+Дополнительно в рабочем дереве (не закоммичено):
+
+- **T6.2 reconcile:** создан `works/rab_reconcile.md` — карта `review/rab.md` §4.1–§4.6 и
+  §5.1–§5.5 → статус/доказательство/остаток; таблица волн 0–6; принятые остатки.
+- **CI финализирован:** в `.github/workflows/ci.yml` убран `env.STAGES` и селектор
+  `pytest -m`; dogfood-джоба больше не гейтится `stage5`. Все стадии идут в каждом прогоне.
+- **Идентичность устройства:** создан `.metronome/config/device` (gitignored) с
+  `id=termux-01`; устройство зарегистрировано в `.metronome/config/dev-ids.txt` (tracked).
+  `metronome doctor` — `READY`.
+- **Указатель аудита:** `.metronome/PROJECT.md` §6 теперь ссылается на `review/rab.md` и
+  `works/rab_reconcile.md` (прежний `works/rab_latest.md` не существовал).
+
+Основные группы предыдущих волн:
 
 - **T1.1/T1.6:** `install.sh` — CRLF-устойчивая запись/удаление managed-блока без потери хвоста;
   `kit/tools/claim.py` — расширено распознавание contention (`incorrect old value`, `stale info`,
@@ -25,42 +37,48 @@
 - **T6.1:** тесты, CI, `pyproject.toml`, `.python-version`; в `.gitattributes` добавлен
   `kit/metronome text eol=lf`.
 
-`AGENTS.md` и `.metronome/` теперь отслеживаются (dogfood). `.metronome/.gitignore` исключает
-`config/device` и `state/`; `config/device` на этой машине отсутствует — `doctor` ожидаемо
-`NOT_READY` до создания идентичности устройства.
+`AGENTS.md` и `.metronome/` отслеживаются (dogfood). `.metronome/.gitignore` исключает
+`config/device` и `state/`.
 
 ## 2. Проверки
 
-Последний полный прогон (рабочее дерево, Termux, venv Python 3.14):
+Последний полный прогон (Termux, venv Python 3.14):
 
 ```sh
 .venv/bin/pytest -q
-# 71 passed, 3 skipped in 240.19s
+# 71 passed, 3 skipped in 194.00s
 ```
 
 Skip: T4.2 (verdict hook не реализован — вариант А), `ruff` и `shellcheck` не установлены.
 Синтаксис: `sh -n install.sh`, `dash -n install.sh`, `sh -n kit/metronome`,
 `python3 -m py_compile kit/tools/claim.py` — rc 0. Паритет: `python tests/parity.py --root .` — ok.
+`metronome doctor` — READY.
 
-Окружение: глобального Python 3.12 нет, `uv sync --dev` на Termux падает; используется
-существующий `.venv`. CI рассчитан на Linux/Windows Git Bash.
+Dogfood-сценарий на чистом клоне воспроизведён: `status → update → git diff PROJECT.md → uninstall`
+— rc 0, `PROJECT.md` не изменён, `uninstall` не оставил следов установщика.
 
-## 3. Важное про тег
+Окружение: глобального Python 3.12 нет, `uv sync --dev` на Termux падает (maturin/Rust для
+`aarch64-linux-android`); используется `.venv`. `ruff` локально не проверен. CI рассчитан на
+Linux/Windows Git Bash; в CI ожидается `72 passed, 2 skipped` (T4.2 + shellcheck; ruff там есть).
 
-- Локальный и удалённый тег `v0.1.0` указывает на **старый** коммит `affb1ec`, не на `c343486`.
-  `CHANGELOG.md` описывает 0.1.0.
-- Тег остался на `affb1ec`; тест `REL-1` при этом проходит, но релизная семантика расходится
-  с CHANGELOG. Решение о перестановке тега (и `push --force` тега) — только с явного одобрения
-  владельца.
+## 3. Тег
+
+- По решению владельца (2026-12-10) тег `v0.1.0` **остаётся на `affb1ec`**; перестановка и
+  `push --force` не выполняются.
+- Расхождение с `CHANGELOG.md` (0.1.0 описывает более поздний код) зафиксировано в
+  `works/rab_reconcile.md`. `REL-1` его не ловит: тест проверяет теги только на HEAD;
+  CI `release-check` на таком теге упал бы.
 
 ## 4. Следующие шаги
 
-1. `git status` должен быть чистым; `HEAD` и `origin/main` — `c343486`.
-2. Решить с владельцем судьбу тега `v0.1.0` (оставить на `affb1ec` или переставить на `c343486`).
-3. При необходимости прогнать полный pytest и CI через `uv sync --dev` на Linux (ruff/shellcheck).
-4. Опционально: T4.2 (verdict hook) — сейчас осознанно не реализован; тексты варианта А.
-5. T6.2: сверить `review/rab.md` §4/§5 (дефекты закрыты тестами/кодом; §4.6 и multi-account —
-   заявленные границы, не механизмы), обновлять этот handoff при новых изменениях.
+1. По явной команде владельца закоммитить T6.2: `.github/workflows/ci.yml`,
+   `.metronome/PROJECT.md`, `.metronome/config/dev-ids.txt`, `works/rab_reconcile.md`,
+   `works/HANDOFF.md`; запушить и посмотреть CI (ruff/shellcheck на Linux).
+2. Опционально: T4.2 (verdict hook) — сейчас осознанно не реализован, `stage4` самоснимается.
+3. Опционально, отдельными задачами: §5.1 (`dev-ids.txt` для `standard`/`lite`),
+   §5.4 (pipefail, подтверждение `uninstall`, drift-check в `status`), §5.5 (гигиена
+   `.gitignore`/`CORE.md`), T5.5 demo-волна, T3.2 (router ≤15 строк).
+4. Обновлять этот handoff при новых изменениях.
 
 ## 5. Полезные команды
 
@@ -69,7 +87,7 @@ Skip: T4.2 (verdict hook не реализован — вариант А), `ruff
 .venv/bin/pytest -q
 # паритет en/ru
 python tests/parity.py --root .
-# dogfood-проверка (после создания .metronome/config/device)
+# dogfood-проверка
 .metronome/metronome doctor
 # состояние установки
 .metronome/metronome status

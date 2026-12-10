@@ -8,11 +8,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Enabled test stages. A PR closing a wave appends its stage (works/spec_tests.md §4):
-#   wave 1 -> "stage0 or stage1"; wave 2 -> + "or stage2"; ...
-# Final (T6.2): drop the -m selector altogether.
-env:
-  STAGES: stage0
+# All test stages run in CI (T6.2 final): the `-m` selector is gone, so every
+# `stage*` marker is exercised. Stage 4 (verdict hook) stays green because its test
+# self-skips when the optional T4.2 hook is not installed.
 
 jobs:
   lint:
@@ -54,24 +52,21 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --dev
       - name: pytest
-        run: uv run pytest -m "${STAGES}" -v
+        run: uv run pytest -v
 
-  # Dogfood on an ephemeral checkout; enabled together with stage5 (T5.5).
+  # Dogfood on an ephemeral checkout (T5.5).
   dogfood:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: status green on the dogfooded repo
-        if: contains(env.STAGES, 'stage5')
         run: sh install.sh status
       - name: update is idempotent for user-owned files
-        if: contains(env.STAGES, 'stage5')
         run: |
           sh install.sh update
           git diff --exit-code -- .metronome/PROJECT.md
       - name: uninstall leaves no installer traces
-        if: contains(env.STAGES, 'stage5')
         run: |
           printf 'y\n' | sh install.sh uninstall
           ! sh install.sh status | grep -q 'installed: yes'

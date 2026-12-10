@@ -63,7 +63,8 @@
 
 ## 6. Бэклог и планы
 
-- **Бэклог/план проекта:** `works/main_upd_plan.md`; аудит — `works/rab_latest.md`
+- **Бэклог/план проекта:** `works/main_upd_plan.md`; аудит — `review/rab.md`;
+  сверка T6.2 — `works/rab_reconcile.md`
 - **Где живут карточки задач:** `agents/<wave>/tasks/<task-id>.md`
 - **Где живут вердикты:** `agents/<wave>/verdicts/<task-id>.md`
 
