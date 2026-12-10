@@ -1,0 +1,30 @@
+#!/bin/sh
+# .agentkit/hooks/prepare-commit-msg — трейлер Co-Authored-By из `git config agent.devId`.
+#
+# При одном аккаунте на несколько устройств трейлер — единственная по-устройственная
+# атрибуция. Почта: `git config agent.email`, иначе <dev-id>@users.noreply.github.com.
+#
+# $1 — путь к файлу сообщения; $2 — источник (message/merge/squash/template/…).
+msgfile="$1"
+source="$2"
+
+# Вписываем только для обычных сообщений (не для merge/squash-шаблонов).
+case "$source" in
+    message|"") ;;
+    *) exit 0 ;;
+esac
+
+id=$(git config --get agent.devId 2>/dev/null || true)
+[ -z "$id" ] && exit 0
+
+email=$(git config --get agent.email 2>/dev/null || true)
+[ -z "$email" ] && email="${id}@users.noreply.github.com"
+
+line="Co-Authored-By: Agent <${email}>"
+grep -qF "$line" "$msgfile" && exit 0
+
+if grep -q "^Co-Authored-By:" "$msgfile"; then
+    printf '%s\n' "$line" >> "$msgfile"
+else
+    printf '\n%s\n' "$line" >> "$msgfile"
+fi

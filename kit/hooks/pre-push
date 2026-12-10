@@ -1,0 +1,42 @@
+#!/bin/sh
+# .agentkit/hooks/pre-push — защита ИСТОРИИ защищённых веток.
+#
+# Запрещает: force-push в защищённую ветку и её удаление.
+# НЕ запрещает: обычный (fast-forward) push в основную ветку — это ПРАВИЛО,
+#              а не хук (git-хук видит только refs, не «кто именно пушит»).
+#
+# Список защищённых веток берётся из `git config agentkit.protected`
+# (по умолчанию — master main claims).
+protected=$(git config --get agentkit.protected 2>/dev/null || true)
+[ -z "$protected" ] && protected="master main claims"
+
+zero=0000000000000000000000000000000000000000
+rc=0
+
+is_protected() {
+    for b in $protected; do
+        [ "$1" = "refs/heads/$b" ] && return 0
+    done
+    return 1
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$remote_ref" ] && continue
+    is_protected "$remote_ref" || continue
+
+    # Удаление защищённой ветки (локально нулевой SHA).
+    if [ "$local_sha" = "$zero" ]; then
+        echo "pre-push: удаление защищённой ветки $remote_ref запрещено" >&2
+        rc=1
+        continue
+    fi
+
+    # Ветка уже существует на remote и наш push не быстрый-вперёд => force.
+    [ "$remote_sha" = "$zero" ] && continue
+    if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+        echo "pre-push: force-push в $remote_ref запрещён" >&2
+        rc=1
+    fi
+done
+
+exit $rc
