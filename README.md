@@ -15,7 +15,7 @@
 ## Что внутри
 
 ```
-UNIVERSAL/                 # этот репозиторий; его корень и есть kit
+metronome/                 # этот репозиторий; его корень и есть kit
   install.sh               # install | update | status | uninstall  (POSIX sh)
   AGENTS-BLOCK.md          # содержимое управляемого блока для AGENTS.md
   VERSION
