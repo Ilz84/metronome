@@ -134,10 +134,23 @@ choose_block() {
 check_block_pairing() {
     _f="$target/$AGENTS"
     [ -f "$_f" ] || return 0
-    if grep -qF "$BEGIN_PREFIX" "$_f" 2>/dev/null && ! grep -qF "$END" "$_f" 2>/dev/null; then
+    _nb=$(grep -cF "$BEGIN_PREFIX" "$_f" 2>/dev/null || true)
+    _ne=$(grep -cF "$END" "$_f" 2>/dev/null || true)
+    [ -n "$_nb" ] || _nb=0
+    [ -n "$_ne" ] || _ne=0
+    if [ "$_nb" -ne "$_ne" ] || [ "$_nb" -gt 1 ]; then
         _bak="$target/$NS.bak"
         cp -p "$_f" "$_bak"
-        die "$AGENTS has '$BEGIN_PREFIX' without '$END' - file left unchanged; backup: $_bak"
+        die "$AGENTS has unpaired or duplicate metronome markers (begin=$_nb, end=$_ne) - file left unchanged; backup: $_bak"
+    fi
+    if [ "$_nb" -eq 1 ]; then
+        _lb=$(grep -nF "$BEGIN_PREFIX" "$_f" 2>/dev/null | sed -n '1s/:.*//p')
+        _le=$(grep -nF "$END" "$_f" 2>/dev/null | sed -n '1s/:.*//p')
+        if [ -n "$_lb" ] && [ -n "$_le" ] && [ "$_lb" -ge "$_le" ]; then
+            _bak="$target/$NS.bak"
+            cp -p "$_f" "$_bak"
+            die "$AGENTS has '$END' before '$BEGIN_PREFIX' - file left unchanged; backup: $_bak"
+        fi
     fi
 }
 

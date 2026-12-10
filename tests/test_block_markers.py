@@ -33,6 +33,60 @@ def test_blk_u1_unpaired_begin_refuses(target_repo, install, write_file):
     assert any_of(res.stdout + res.stderr, ["without", "unpaired", "непарн", "marker", "маркер"])
 
 
+def _assert_refused(repo, res, before):
+    assert res.returncode != 0
+    assert (repo / "AGENTS.md").read_bytes() == before, "AGENTS.md must be left untouched"
+    backup = repo / ".metronome.bak"
+    assert backup.is_file() and backup.read_bytes() == before
+    assert any_of(res.stdout + res.stderr, ["without", "unpaired", "marker", "before", "маркер"])
+
+
+@pytest.mark.stage1
+def test_blk_u2_end_without_begin_refuses(target_repo, install, write_file):
+    """BLK-U2 (§4.2): end without begin is refused, not silently appended to."""
+    repo = target_repo("end-only")
+    original = "# USER HEAD\n\n<!-- metronome:end -->\n# TAIL\n"
+    write_file(repo, "AGENTS.md", original)
+    before = (repo / "AGENTS.md").read_bytes()
+
+    res = install(repo)
+    _assert_refused(repo, res, before)
+
+
+@pytest.mark.stage1
+def test_blk_u3_duplicate_blocks_refused(target_repo, install, write_file):
+    """BLK-U3 (§4.2): two managed blocks are ambiguous and must be refused."""
+    repo = target_repo("duplicate")
+    original = (
+        "# HEAD\n\n"
+        "<!-- metronome:begin v0.0.9 -->\nold one\n<!-- metronome:end -->\n\n"
+        "<!-- metronome:begin v0.0.8 -->\nold two\n<!-- metronome:end -->\n"
+    )
+    write_file(repo, "AGENTS.md", original)
+    before = (repo / "AGENTS.md").read_bytes()
+
+    res = install(repo)
+    _assert_refused(repo, res, before)
+
+
+@pytest.mark.stage1
+def test_blk_u4_end_before_begin_refuses(target_repo, install, write_file):
+    """BLK-U4 (§4.2): an end marker before the begin marker is not a valid block."""
+    repo = target_repo("reversed")
+    original = (
+        "# HEAD\n\n"
+        "<!-- metronome:end -->\n"
+        "stray tail\n"
+        "<!-- metronome:begin v0.0.9 -->\n"
+        "stale body\n"
+    )
+    write_file(repo, "AGENTS.md", original)
+    before = (repo / "AGENTS.md").read_bytes()
+
+    res = install(repo)
+    _assert_refused(repo, res, before)
+
+
 @pytest.mark.stage1
 def test_blk_p1_pair_replacement_keeps_tail(target_repo, install, write_file):
     """BLK-P1 (§4.2): replacing the block preserves content before/after it."""
