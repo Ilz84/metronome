@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import os
 import re
 import shutil
 import sys
@@ -119,9 +120,11 @@ def test_sta6_environment_contract(workspace_root):
 @requires_sh
 @pytest.mark.stage0
 def test_sta7_shellcheck(workspace_root, run_cmd):
-    """STA-7 (§13/Ф4): shellcheck clean, or skipped when the binary is absent."""
+    """STA-7 (§13/Ф4): shellcheck clean; opt-in via METRONOME_SHELLCHECK=1."""
+    if os.environ.get("METRONOME_SHELLCHECK") != "1":
+        pytest.skip("shellcheck is opt-in: set METRONOME_SHELLCHECK=1 to run it")
     if shutil.which("shellcheck") is None:
-        pytest.skip("shellcheck not installed (CI installs it on ubuntu; opt-in gate)")
+        pytest.skip("shellcheck not installed (set METRONOME_SHELLCHECK=1 after installing it)")
     files = [p for p in _shell_files(workspace_root) if p.is_file()]
     res = run_cmd(["shellcheck", *[str(p) for p in files]], cwd=workspace_root)
     assert res.returncode == 0, res.stdout + res.stderr

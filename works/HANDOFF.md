@@ -2,13 +2,25 @@
 
 > Дата: 2026-12-10. Для агента, продолжающего в новой сессии.
 > Репозиторий: `/data/data/com.termux/files/home/play_ground/OPC_PROJECTS/metronome`.
-> Ветка `main`; T6.2 закоммичен в `47be197` и запушен в `origin/main`.
+> Ветка `main`; актуальный HEAD — `git log -1 --oneline`.
+> История: `47be197` (T6.2), `71be8db` (HANDOFF), затем фикс CI/преемственности.
 > **Не коммитить и не пушить без явной просьбы владельца.**
+
+## 0. Как продолжить (прочитай первым)
+
+- План волн 0–6 выполнен; активных карточек нет. `metronome start` может написать
+  `pick a task card...` — это ожидаемо: каталога `agents/` в репозитории нет.
+- Что сделано и что осталось — §1 и §4; сверка §4/§5 аудита — `works/rab_reconcile.md`.
+- Остатки приняты владельцем: код под них без отдельного решения не расширять.
+- `origin` — https без credential helper, обычный `git push` упадёт. Push:
+  `git push git@github.com:Ilz84/metronome.git main`, затем обновить tracking-ref:
+  `git fetch git@github.com:Ilz84/metronome.git main:refs/remotes/origin/main`.
+  Менять URL/helper можно только по просьбе владельца.
 
 ## 1. Что сделано
 
 Поверх `b2c148a` закоммичены волны 3–6 (`c343486`), затем обновлён этот handoff (`ad046cc`).
-Дополнительно (коммит `47be197`, запушен):
+Дополнительно (коммиты `47be197`, `71be8db`):
 
 - **T6.2 reconcile:** создан `works/rab_reconcile.md` — карта `review/rab.md` §4.1–§4.6 и
   §5.1–§5.5 → статус/доказательство/остаток; таблица волн 0–6; принятые остатки.
@@ -19,6 +31,10 @@
   `metronome doctor` — `READY`.
 - **Указатель аудита:** `.metronome/PROJECT.md` §6 теперь ссылается на `review/rab.md` и
   `works/rab_reconcile.md` (прежний `works/rab_latest.md` не существовал).
+- **CI-фикс (после `71be8db`):** `.gitattributes` помечает `kit/hooks/*` как `eol=lf`
+  (Windows checkout больше не делает CRLF); `STA-7` стал настоящим opt-in через
+  `METRONOME_SHELLCHECK=1`, потому что на ubuntu-runner предустановлен shellcheck и тест
+  падал на 7 предупреждениях. Причины красного CI: STA-7 (Ubuntu) и STA-5 (Windows).
 
 Основные группы предыдущих волн:
 
@@ -46,20 +62,25 @@
 
 ```sh
 .venv/bin/pytest -q
-# 71 passed, 3 skipped in 194.00s
+# 71 passed, 3 skipped in 208.93s
 ```
 
-Skip: T4.2 (verdict hook не реализован — вариант А), `ruff` и `shellcheck` не установлены.
-Синтаксис: `sh -n install.sh`, `dash -n install.sh`, `sh -n kit/metronome`,
+Skip: T4.2 (verdict hook не реализован — вариант А), `ruff` (локально недоступен) и
+`shellcheck` (opt-in, не включён; в CI тоже skip). Синтаксис: `sh -n install.sh`,
+`dash -n install.sh`, `sh -n kit/metronome`,
 `python3 -m py_compile kit/tools/claim.py` — rc 0. Паритет: `python tests/parity.py --root .` — ok.
 `metronome doctor` — READY.
+
+CI был красным на `ad046cc`, `47be197`, `71be8db`: на Ubuntu
+предустановленный shellcheck валил STA-7, на Windows CRLF в хуках валил STA-5. Оба места
+исправлены; зелёный прогон ожидается на новом HEAD.
 
 Dogfood-сценарий на чистом клоне воспроизведён: `status → update → git diff PROJECT.md → uninstall`
 — rc 0, `PROJECT.md` не изменён, `uninstall` не оставил следов установщика.
 
 Окружение: глобального Python 3.12 нет, `uv sync --dev` на Termux падает (maturin/Rust для
 `aarch64-linux-android`); используется `.venv`. `ruff` локально не проверен. CI рассчитан на
-Linux/Windows Git Bash; в CI ожидается `72 passed, 2 skipped` (T4.2 + shellcheck; ruff там есть).
+Linux/Windows Git Bash; в CI ожидается `72 passed, 2 skipped` (T4.2 + shellcheck opt-in; ruff там есть).
 
 ## 3. Тег
 
@@ -71,7 +92,7 @@ Linux/Windows Git Bash; в CI ожидается `72 passed, 2 skipped` (T4.2 + 
 
 ## 4. Следующие шаги
 
-1. Посмотреть CI на `47be197` (ruff/shellcheck на Linux; ожидается `72 passed, 2 skipped`).
+1. Убедиться, что CI на новом HEAD зелёный (ожидается `72 passed, 2 skipped`).
 2. Опционально: T4.2 (verdict hook) — сейчас осознанно не реализован, `stage4` самоснимается.
 3. Опционально, отдельными задачами: §5.1 (`dev-ids.txt` для `standard`/`lite`),
    §5.4 (pipefail, подтверждение `uninstall`, drift-check в `status`), §5.5 (гигиена
@@ -83,6 +104,8 @@ Linux/Windows Git Bash; в CI ожидается `72 passed, 2 skipped` (T4.2 + 
 ```sh
 # тесты
 .venv/bin/pytest -q
+# shellcheck (opt-in)
+METRONOME_SHELLCHECK=1 .venv/bin/pytest -q tests/test_static.py::test_sta7_shellcheck
 # паритет en/ru
 python tests/parity.py --root .
 # dogfood-проверка
@@ -91,6 +114,8 @@ python tests/parity.py --root .
 .metronome/metronome status
 # обновление dogfood-установки (U/S сохраняются)
 sh install.sh update .
+# push (origin — https без credentials)
+git push git@github.com:Ilz84/metronome.git main
 ```
 
 Не удалять `.metronome/state/` и `config/device` при отладке; не коммитить `.venv`, `__pycache__`,

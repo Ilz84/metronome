@@ -1,5 +1,8 @@
 # Держим shell-скрипты и хуки в LF независимо от ОС.
 *.sh text eol=lf
 
+# Хуки без расширения — тоже LF (иначе Windows checkout делает CRLF).
+kit/hooks/* text eol=lf
+
 # CLI без расширения: LF на всех ОС.
 kit/metronome text eol=lf
