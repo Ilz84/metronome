@@ -1,2 +1,5 @@
 # Держим shell-скрипты и хуки в LF независимо от ОС.
 *.sh text eol=lf
+
+# CLI без расширения: LF на всех ОС.
+kit/metronome text eol=lf

@@ -85,7 +85,7 @@ load_manifest() {
 
 load_device() {
     # config/device is authoritative; legacy git-config is a transitional fallback
-    # (spec_layout §6 "Совместимость чтения").
+    # (spec_layout section 6, read-compatibility).
     dev_id=$(device_get id)
     dev_email=$(device_get email)
     [ -n "$dev_id" ]    || dev_id=$(git config --get metronome.devId 2>/dev/null || true)

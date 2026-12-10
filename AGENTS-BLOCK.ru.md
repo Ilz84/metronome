@@ -10,5 +10,11 @@
 
 - Жёсткие правила: `.metronome/core/CORE.md`
 - Специфика проекта (команды, врата, горячие файлы): `.metronome/PROJECT.md`
+
+<!-- metronome:profile-process -->
+- Протокол процесса: карточки задач, волны и рекомендательные вердикты — см.
+  `.metronome/core/CORE.md` и `.metronome/PROJECT.md`.
+<!-- /metronome:profile-process -->
+
 - Никогда: `force-push`; удаление защищённых веток; коммит секретов и личных
   конфигов; правка горячих файлов не Оркестратором.

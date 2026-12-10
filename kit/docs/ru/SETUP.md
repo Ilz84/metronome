@@ -54,7 +54,7 @@ Cursor). Если твой инструмент ищет другое имя —
 
 ```sh
 ln -s AGENTS.md CLAUDE.md        # Claude Code/Anthropic
-# .cursorrules / GEMINI.md — по аналогии, с одной строкой «см. AGENTS.md»
+# .cursorrules / GEMINI.md - likewise, with one line "see AGENTS.md"
 ```
 
 Не дублируй правила в шимах — только ссылка на AGENTS.md.

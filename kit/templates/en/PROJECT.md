@@ -57,5 +57,5 @@ List the commands that must be green before merge, and the expected result:
 ## 7. Device registry
 
 - File: `.metronome/config/dev-ids.txt` (add your id before the first work).
-- On the device: `git config metronome.devId <id>`; email - `git config metronome.email <…>`
-  (optional).
+- On the device: `.metronome/config/device` (`id=`, `email=`); transitional fallback —
+  `git config metronome.devId/email`.

@@ -252,15 +252,24 @@ def push(cwd, remote, branch, commit):
 
 
 def _is_contention(err: str) -> bool:
-    """Push rejected due to a CAS race (non-fast-forward), not another error.
+    """Push rejected due to a CAS race, not another error.
 
     Only a real race is retried and treated as "taken". Branch protection,
     rejection by a pre-receive hook, a network failure - honest rc 1, not "HELD"
-    (rab §5.4, spec_cli §9.1). So we catch only ``non-fast-forward`` /
-    ``fetch first``, but NOT the generic ``failed to push some refs`` / ``[rejected]``.
+    (rab §5.4, spec_cli §9.1). Git reports CAS losses in several shapes:
+    non-fast-forward, fetch-first, a stale lease ("cannot lock ref ... but
+    expected ...") and "incorrect old value provided". A concurrent ``init``
+    can also lose with "reference already exists"; that is a race too, and the
+    branch already exists, so the caller may treat it as success.
     """
     e = (err or "").lower()
-    return "non-fast-forward" in e or "fetch first" in e
+    if "non-fast-forward" in e or "fetch first" in e:
+        return True
+    if "incorrect old value" in e or "stale info" in e:
+        return True
+    if "cannot lock ref" in e and ("but expected" in e or "already exists" in e):
+        return True
+    return "reference already exists" in e
 
 
 # --- operations -------------------------------------------------------------

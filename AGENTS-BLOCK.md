@@ -10,5 +10,11 @@ current state and the next command (`next:`); read docs only as it points you.
 
 - Hard rules: `.metronome/core/CORE.md`
 - Project specifics (commands, gates, hot files): `.metronome/PROJECT.md`
+
+<!-- metronome:profile-process -->
+- Process protocol: task cards, waves, and advisory verdicts — see
+  `.metronome/core/CORE.md` and `.metronome/PROJECT.md`.
+<!-- /metronome:profile-process -->
+
 - Never: `force-push`; delete protected branches; commit secrets or personal config;
   edit hot files unless you are the Orchestrator.

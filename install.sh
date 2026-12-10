@@ -146,17 +146,36 @@ do_block_write() {
     _tmp="$_f.metronome.$$"
     check_block_pairing
 
-    if grep -qF "$BEGIN_PREFIX" "$_f" 2>/dev/null; then
-        awk -v bp="$BEGIN_PREFIX" -v e="$END" -v beg="$BEGIN" -v bf="$BLOCK_SRC" '
-            BEGIN { while ((getline l < bf) > 0) block = block l "\n" }
-            index($0, bp) == 1 { print beg; printf "%s", block; skip = 1; next }
-            skip && $0 == e { skip = 0; print e; next }
-            skip { next }
+    # Profile-specific sections live in the block source between markers.
+    # lite ships the router only; standard/full also expose the process protocol.
+    _block_src="$BLOCK_SRC"
+    _tmpb="$target/$NS/state/tmp/block.$$"
+    if [ -f "$BLOCK_SRC" ] && [ -d "$target/$NS/state/tmp" ]; then
+        awk -v prof="$profile" '
+            /^<!-- metronome:profile-process -->$/ { inprof = 1; next }
+            /^<!-- \/metronome:profile-process -->$/ { inprof = 0; next }
+            inprof && prof == "lite" { next }
             { print }
+        ' "$BLOCK_SRC" > "$_tmpb"
+        _block_src="$_tmpb"
+    fi
+
+    if grep -qF "$BEGIN_PREFIX" "$_f" 2>/dev/null; then
+        awk -v bp="$BEGIN_PREFIX" -v e="$END" -v beg="$BEGIN" -v bf="$_block_src" '
+            function norm(s) { sub(/\r$/, "", s); return s }
+            BEGIN { while ((getline l < bf) > 0) block = block l "\n"; close(bf) }
+            {
+                line = norm($0)
+                if (index(line, bp) == 1) { print beg; printf "%s", block; skip = 1; next }
+                if (skip && line == e) { skip = 0; print e; next }
+                if (skip) next
+                print
+            }
         ' "$_f" > "$_tmp" && mv "$_tmp" "$_f"
     else
-        { printf '\n%s\n' "$BEGIN"; cat "$BLOCK_SRC"; printf '%s\n' "$END"; } >> "$_f"
+        { printf '\n%s\n' "$BEGIN"; cat "$_block_src"; printf '%s\n' "$END"; } >> "$_f"
     fi
+    rm -f "$_tmpb"
 }
 
 do_block_remove() {
@@ -168,10 +187,14 @@ do_block_remove() {
     fi
     _tmp="$_f.metronome.$$"
     awk -v bp="$BEGIN_PREFIX" -v e="$END" '
-        index($0, bp) == 1 { skip = 1; next }
-        skip && $0 == e { skip = 0; next }
-        skip { next }
-        { print }
+        function norm(s) { sub(/\r$/, "", s); return s }
+        {
+            line = norm($0)
+            if (index(line, bp) == 1) { skip = 1; next }
+            if (skip && line == e) { skip = 0; next }
+            if (skip) next
+            print
+        }
     ' "$_f" > "$_tmp" && mv "$_tmp" "$_f"
 }
 

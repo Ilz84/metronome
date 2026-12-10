@@ -92,4 +92,6 @@ def test_rce2_init_race_one_branch(bare_remote, git_cmd, write_file, run_cmd, sa
     results = [p.communicate(timeout=120) for p in procs]
     assert [p.returncode for p in procs] == [0, 0], results
     refs = git_cmd(remote.path, "for-each-ref", "--format=%(refname)", "refs/heads/")
-    assert refs.stdout.split() == ["refs/heads/claims"]
+    branches = refs.stdout.split()
+    assert branches.count("refs/heads/claims") == 1, branches
+    assert "refs/heads/main" in branches, branches

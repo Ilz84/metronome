@@ -24,7 +24,7 @@
     "ttl_seconds": 1800,
     "head": "9f1c...40hex...",
     "head_branch": "agent/pc-01/wave2-docs-bakeoff",
-    "progress": "короткая заметка «что сделано»",
+    "progress": "short note on what was done",
     "prev_owners": ["pc-00"],
     "note": ""
   }
@@ -92,16 +92,16 @@ Backend реестра — stdlib-хелпер `.metronome/core/tools/claim.py` 
 CLI `metronome task …` оборачивает его. Прямые вызовы (сервисный путь):
 
 ```sh
-# один раз: создать ветку claims
+# once: create the claims branch
 python .metronome/core/tools/claim.py init
-# взять задачу
+# claim a task
 python .metronome/core/tools/claim.py claim <task-id> --owner <dev-id> \
     --branch-name agent/<dev-id>/<task-id>-<topic> --ttl 1800
-# держать аренду и чекпоинт
+# keep the lease and checkpoint
 python .metronome/core/tools/claim.py heartbeat <task-id> --owner <dev-id> --progress "…"
-# перехват просроченной (с сохранением прогресса)
+# take over an expired one (preserving progress)
 python .metronome/core/tools/claim.py takeover <task-id> --owner <dev-id>
-# список / статус / освобождение
+# list / status / release
 python .metronome/core/tools/claim.py list
 python .metronome/core/tools/claim.py status <task-id>
 python .metronome/core/tools/claim.py release <task-id> --owner <dev-id>
