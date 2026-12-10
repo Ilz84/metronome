@@ -15,7 +15,7 @@
 
 ## Бандл для чтения (только это)
 
-- AGENTS.md, `.agentkit/PROJECT.md`
+- AGENTS.md, `.metronome/PROJECT.md`
 - <конкретные файлы задачи>
 
 ## Врата приёмки (DoD)

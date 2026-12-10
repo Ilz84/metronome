@@ -133,8 +133,8 @@ class GitError(RuntimeError):
 
 def _identity_env() -> dict:
     env = dict(os.environ)
-    name = env.get("AGENT_NAME", "agent")
-    mail = env.get("AGENT_EMAIL", "agent@localhost")
+    name = env.get("METRONOME_AGENT_NAME", "agent")
+    mail = env.get("METRONOME_AGENT_EMAIL", "agent@localhost")
     env.setdefault("GIT_AUTHOR_NAME", name)
     env.setdefault("GIT_AUTHOR_EMAIL", mail)
     env.setdefault("GIT_COMMITTER_NAME", env["GIT_AUTHOR_NAME"])
@@ -529,9 +529,9 @@ def _safe_json(text):
 
 def build_parser():
     p = argparse.ArgumentParser(prog="claim.py", description="Реестр задач агентов (git push-CAS)")
-    p.add_argument("--remote", default=os.environ.get("AGENT_CLAIMS_REMOTE", DEFAULT_REMOTE))
-    p.add_argument("--branch", default=os.environ.get("AGENT_CLAIMS_BRANCH", DEFAULT_BRANCH))
-    p.add_argument("--dir", default=os.environ.get("AGENT_CLAIMS_DIR", DEFAULT_DIR))
+    p.add_argument("--remote", default=os.environ.get("METRONOME_CLAIMS_REMOTE", DEFAULT_REMOTE))
+    p.add_argument("--branch", default=os.environ.get("METRONOME_CLAIMS_BRANCH", DEFAULT_BRANCH))
+    p.add_argument("--dir", default=os.environ.get("METRONOME_CLAIMS_DIR", DEFAULT_DIR))
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init")

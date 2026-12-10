@@ -6,8 +6,8 @@ git **Git Bash**).
 ## 1. Устройство
 
 ```sh
-git config agent.devId  <id>          # уникальный id из agents/dev-ids.txt
-git config agent.email  <you@…>       # необязательно (иначе noreply-адрес)
+git config metronome.devId  <id>          # уникальный id из agents/dev-ids.txt
+git config metronome.email  <you@…>       # необязательно (иначе noreply-адрес)
 ```
 
 Заведи свой id в `agents/dev-ids.txt` (не переиспользуй чужой — иначе удалённая
@@ -15,14 +15,14 @@ git config agent.email  <you@…>       # необязательно (иначе
 
 ## 2. Хуки
 
-Хук `.agentkit/hooks/pre-push` защищает историю защищённых веток. Если установщик
+Хук `.metronome/hooks/pre-push` защищает историю защищённых веток. Если установщик
 сообщил, что `core.hooksPath` свободен, он уже включил хуки. Иначе — так:
 
 ```sh
-git config core.hooksPath .agentkit/hooks
+git config core.hooksPath .metronome/hooks
 ```
 
-**Проверка:** `sh .agentkit/hooks/pre-push </dev/null` не должен падать; реальное
+**Проверка:** `sh .metronome/hooks/pre-push </dev/null` не должен падать; реальное
 срабатывание — `git push` в защищённую ветку с force.
 
 > **Важно.** `core.hooksPath` **не объединяется** с `.git/hooks` и с чужими
@@ -33,7 +33,7 @@ git config core.hooksPath .agentkit/hooks
 Плюс добавь защищённые ветки в конфиг (хук читает отсюда):
 
 ```sh
-git config agentkit.protected "master main claims"
+git config metronome.protected "master main claims"
 ```
 
 ## 3. Совместимость инструментов агентов
@@ -50,7 +50,7 @@ ln -s AGENTS.md CLAUDE.md        # Claude Code/Anthropic
 
 ## 4. Атрибуция (несколько устройств — один аккаунт)
 
-- Трейлер `Co-Authored-By: Agent <…>` ставит хук `prepare-commit-msg` из `agent.devId`.
+- Трейлер `Co-Authored-By: Agent <…>` ставит хук `prepare-commit-msg` из `metronome.devId`.
 - Чтобы свести разные email устройств к одной канонической личности, заведи
   `.mailmap` (см. `git help mailmap`).
 

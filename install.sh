@@ -1,8 +1,8 @@
 #!/bin/sh
-# agentkit — установщик универсального механизма командной работы агентов.
+# metronome — установщик универсального механизма командной работы агентов.
 #
 #   sh install.sh install   [target]   # поставить (или доустановить) в проект
-#   sh install.sh update    [target]   # обновить .agentkit/ из kit/
+#   sh install.sh update    [target]   # обновить .metronome/ из kit/
 #   sh install.sh status    [target]   # показать состояние
 #   sh install.sh uninstall [target]   # снять начисто (+ проверка остатков)
 #
@@ -10,22 +10,22 @@
 # на Windows достаточно Git Bash, который идёт вместе с git.
 #
 # Что делает установка (минимум вторжений в проект):
-#   - копирует kit/ -> .agentkit/ (каталог .agentkit контрактно наш);
+#   - копирует kit/ -> .metronome/ (каталог .metronome контрактно наш);
 #   - вписывает управляемый блок в AGENTS.md (или создаёт его);
-#   - ставит core.hooksPath=.agentkit/hooks ТОЛЬКО если он свободен;
-#   - пишет .agentkit/manifest.txt (подсказка для чистого снятия).
+#   - ставит core.hooksPath=.metronome/hooks ТОЛЬКО если он свободен;
+#   - пишет .metronome/manifest.txt (подсказка для чистого снятия).
 set -eu
 
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 KIT_SRC="$DIR/kit"
 BLOCK_SRC="$DIR/AGENTS-BLOCK.md"
 VERSION=$(cat "$DIR/VERSION" 2>/dev/null || echo 0.0.0)
-NS=".agentkit"
+NS=".metronome"
 AGENTS="AGENTS.md"
 MANIFEST="$NS/manifest.txt"
-BEGIN="<!-- agentkit:begin v$VERSION -->"
-BEGIN_PREFIX="<!-- agentkit:begin"
-END="<!-- agentkit:end -->"
+BEGIN="<!-- metronome:begin v$VERSION -->"
+BEGIN_PREFIX="<!-- metronome:begin"
+END="<!-- metronome:end -->"
 
 cmd="${1:-status}"
 target="${2:-.}"
@@ -54,7 +54,7 @@ manifest_get() { sed -n "s/^$1=//p" "$target/$MANIFEST" 2>/dev/null || true; }
 
 # Вписать/заменить управляемый блок в файле $1.
 do_block_write() {
-    f="$1"; tmp="$f.agentkit.$$"
+    f="$1"; tmp="$f.metronome.$$"
     if grep -qF "$BEGIN_PREFIX" "$f" 2>/dev/null; then
         awk -v bp="$BEGIN_PREFIX" -v e="$END" -v beg="$BEGIN" -v bf="$BLOCK_SRC" '
             BEGIN { while ((getline l < bf) > 0) block = block l "\n" }
@@ -70,7 +70,7 @@ do_block_write() {
 
 # Удалить управляемый блок из файла $1.
 do_block_remove() {
-    f="$1"; [ -f "$f" ] || return 0; tmp="$f.agentkit.$$"
+    f="$1"; [ -f "$f" ] || return 0; tmp="$f.metronome.$$"
     awk -v bp="$BEGIN_PREFIX" -v e="$END" '
         index($0, bp) == 1 { skip = 1; next }
         skip && $0 == e { skip = 0; next }
@@ -87,7 +87,7 @@ do_install() {
     prev_hp_set=$(manifest_get hookspath_set)
     prev_hp_prev=$(manifest_get hookspath_previous)
 
-    # 1. Файлы системы (каталог .agentkit контрактно наш — перезапись безопасна).
+    # 1. Файлы системы (каталог .metronome контрактно наш — перезапись безопасна).
     ( cd "$KIT_SRC" && tar -cf - . ) | ( cd "$target/$NS" && tar -xf - )
     chmod +x "$target/$NS/hooks/pre-push" "$target/$NS/hooks/prepare-commit-msg" 2>/dev/null || true
 
@@ -113,9 +113,9 @@ do_install() {
             hp_set="yes"                    # уже наш, не трогаем hp_prev
         else
             hp_set="no"; hp_prev="$cur"
-            warn "core.hooksPath уже задан ($cur) — хуки agentkit НЕ активированы."
+            warn "core.hooksPath уже задан ($cur) — хуки metronome НЕ активированы."
             col=$(framework_collisions); [ -n "$col" ] && warn "обнаружены:$col"
-            warn "git не умеет объединять хуки; см. .agentkit/SETUP.md (активация вручную)."
+            warn "git не умеет объединять хуки; см. .metronome/SETUP.md (активация вручную)."
         fi
     else
         hp_set="no"; warn "это не git-репозиторий — хуки не активированы."
@@ -130,8 +130,8 @@ do_install() {
         printf 'hookspath_previous=%s\n' "$hp_prev"
     } > "$target/$MANIFEST"
 
-    say "agentkit $VERSION установлен в: $target"
-    say "  .agentkit/       — файлы системы"
+    say "metronome $VERSION установлен в: $target"
+    say "  .metronome/       — файлы системы"
     if [ "$mode" = "created" ]; then
         say "  $AGENTS          — создан (одним управляемым блоком)"
     else
@@ -142,7 +142,7 @@ do_install() {
     else
         say "  core.hooksPath   — не тронут: ${hp_prev:-не задан} (хуки не активны)"
     fi
-    say "дальше: прочитай .agentkit/SETUP.md и заполни .agentkit/PROJECT.md"
+    say "дальше: прочитай .metronome/SETUP.md и заполни .metronome/PROJECT.md"
 }
 
 do_uninstall() {
@@ -171,10 +171,10 @@ do_uninstall() {
     rm -rf "$target/$NS"
 
     # 4. Проверка остатков — видимое доказательство чистого снятия.
-    say "agentkit удалён из: $target"
+    say "metronome удалён из: $target"
     left=0
     if [ -f "$target/$AGENTS" ] && grep -qF "$BEGIN_PREFIX" "$target/$AGENTS" 2>/dev/null; then
-        warn "в $AGENTS остались маркеры agentkit"; left=1
+        warn "в $AGENTS остались маркеры metronome"; left=1
     fi
     [ -d "$target/$NS" ] && { warn "остался каталог $NS"; left=1; }
     if in_git && [ "$(cur_hookspath)" = "$NS/hooks" ]; then
@@ -182,14 +182,14 @@ do_uninstall() {
     fi
     if [ "$left" = "0" ]; then
         say "проверка остатков: чисто — маркеров, каталога и core.hooksPath нет."
-        say "примечание: коммиты с .agentkit/ в истории не переписываются (агенты читают рабочее дерево)."
+        say "примечание: коммиты с .metronome/ в истории не переписываются (агенты читают рабочее дерево)."
     else
         warn "проверка остатков нашла хвосты — см. выше."
     fi
 }
 
 do_status() {
-    say "agentkit — состояние: $target"
+    say "metronome — состояние: $target"
     if [ -f "$target/$MANIFEST" ]; then
         say "  установлен: да, версия $(manifest_get version)"
     elif [ -d "$target/$NS" ]; then
@@ -208,9 +208,9 @@ do_status() {
         if [ "$cur" = "$NS/hooks" ]; then
             say "  core.hooksPath: $cur (наш)"
         elif [ -z "$cur" ]; then
-            say "  core.hooksPath: не задан — хуки agentkit НЕ активны"
+            say "  core.hooksPath: не задан — хуки metronome НЕ активны"
         else
-            say "  core.hooksPath: $cur (чужой) — хуки agentkit НЕ активны"
+            say "  core.hooksPath: $cur (чужой) — хуки metronome НЕ активны"
         fi
         col=$(framework_collisions); [ -n "$col" ] && say "  конкурирующие хуки:$col"
     else

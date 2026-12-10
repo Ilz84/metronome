@@ -48,7 +48,7 @@
 
 ### 3a. Хелпер (опционально)
 
-Если в проекте доступен Python, есть готовый хелпер `.agentkit/tools/claim.py`
+Если в проекте доступен Python, есть готовый хелпер `.metronome/tools/claim.py`
 (stdlib, без зависимостей; см. §6). Он реализует claim/heartbeat/takeover/release.
 
 ### 3b. Вручную (гарантированный путь, без зависимостей)
@@ -96,25 +96,26 @@ git worktree remove _claims_tmp --force
 
 ```sh
 # один раз: создать ветку claims
-python .agentkit/tools/claim.py init
+python .metronome/tools/claim.py init
 # взять задачу
-python .agentkit/tools/claim.py claim <task-id> --owner <dev-id> \
+python .metronome/tools/claim.py claim <task-id> --owner <dev-id> \
     --branch-name agent/<dev-id>/<task-id>-<topic> --ttl 1800
 # держать аренду и чекпоинт
-python .agentkit/tools/claim.py heartbeat <task-id> --owner <dev-id> --progress "…"
+python .metronome/tools/claim.py heartbeat <task-id> --owner <dev-id> --progress "…"
 # перехват просроченной (с сохранением прогресса)
-python .agentkit/tools/claim.py takeover <task-id> --owner <dev-id>
+python .metronome/tools/claim.py takeover <task-id> --owner <dev-id>
 # список / статус / освобождение
-python .agentkit/tools/claim.py list
-python .agentkit/tools/claim.py status <task-id>
-python .agentkit/tools/claim.py release <task-id> --owner <dev-id>
+python .metronome/tools/claim.py list
+python .metronome/tools/claim.py status <task-id>
+python .metronome/tools/claim.py release <task-id> --owner <dev-id>
 ```
 
 Коды возврата: `0` — успех; `2` — `held_by_other` (занято, **не брать**);
 `1` — ошибка (нет git, невалидный id, сеть/адрес — чинить, а не «занято»).
 
-Переменные: `AGENT_CLAIMS_REMOTE/BRANCH/DIR`, `AGENT_NAME/AGENT_EMAIL`
-(идентичность коммитов реестра). Заготовка записи — `claims/_template.json`.
+Переменные: `METRONOME_CLAIMS_REMOTE/BRANCH/DIR`,
+`METRONOME_AGENT_NAME/METRONOME_AGENT_EMAIL` (идентичность коммитов реестра).
+Заготовка записи — `claims/_template.json`.
 
 ## 7. Несколько задач на одном устройстве
 

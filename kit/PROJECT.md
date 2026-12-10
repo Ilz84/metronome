@@ -2,7 +2,7 @@
 
 > Заполни этот файл под свой проект. Всё «жёсткое» ядро (AGENTS.md и docs/)
 > ссылается сюда за конкретикой — так один механизм работает в любом проекте.
-> При обновлении (.agentkit/ перезаписывается) этот файл живёт в .agentkit/;
+> При обновлении (.metronome/ перезаписывается) этот файл живёт в .metronome/;
 > держи его под контролем версий вместе с проектом.
 
 ## 1. О проекте
@@ -30,8 +30,8 @@
 
 - **Основная ветка:** <master | main | …>
 - **Ветка-реестр задач:** claims
-- **Защищённые ветки** (хук `.agentkit/hooks/pre-push`): <master main claims>
-  (задать здесь же: `git config agentkit.protected "master main claims"`)
+- **Защищённые ветки** (хук `.metronome/hooks/pre-push`): <master main claims>
+  (задать здесь же: `git config metronome.protected "master main claims"`)
 - **Схема веток задач:** `agent/<dev-id>/<task-id>-<topic>`
 
 ## 4. Врата приёмки (DoD)
@@ -55,5 +55,5 @@
 ## 7. Реестр устройств
 
 - Файл: `agents/dev-ids.txt` (заведи свой id до первой работы).
-- На устройстве: `git config agent.devId <id>`; почта — `git config agent.email <…>`
+- На устройстве: `git config metronome.devId <id>`; почта — `git config metronome.email <…>`
   (необязательно).
