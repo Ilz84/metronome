@@ -12,8 +12,8 @@
 
 ## 1. Старт сессии
 
-- Первый раз на этом устройстве — `.metronome/SETUP.md`.
-- Свой dev-id: `git config metronome.devId` (см. `agents/dev-ids.txt`).
+- Первый раз на этом устройстве — `.metronome/docs/<lang>/SETUP.md`.
+- Свой dev-id: `git config metronome.devId` (см. `.metronome/config/dev-ids.txt`).
 - База зелёная: команда проверки из `.metronome/PROJECT.md`.
 - Если работаешь не один — возьми задачу в реестре (§3): двое одну не берут.
 - Читай только «бандл» своей задачи (§3), а не весь репозиторий.
@@ -38,9 +38,9 @@
 1. **Карточка первой:** `agents/<wave>/tasks/<task-id>.md`. Её кладёт в основную
    ветку Оркестратор **до** взятия. В карточке — зона записи, врата, зависимости.
 2. **Ветка:** `agent/<dev-id>/<task-id>-<topic>` от основной ветки.
-3. **Взятие задачи** (атомарно, ровно один победитель): процедура в
-   `.metronome/docs/COORDINATION.md` — по умолчанию git-процедура; рядом опциональный
-   хелпер `.metronome/tools/claim.py`. Признак «занято» — push отклонён (non-fast-forward).
+3. **Взятие задачи** (атомарно, ровно один победитель): канон — CLI
+   `metronome task take <task-id>`; процедура и хелпер — `.metronome/docs/<lang>/COORDINATION.md`,
+   backend — `.metronome/core/tools/claim.py`. Признак «занято» — push отклонён.
 4. **Читай только бандл**, перечисленный в карточке.
 5. **Пока работаешь** — регулярно фиксируй heartbeat/чекпоинт и пушь свою ветку.
 6. **Готово:** врата (PROJECT.md) → **вердикт APPROVE другой роли** → squash-merge →
@@ -62,11 +62,11 @@ N синхронизируется во всех местах одним ком�
 - **Один аккаунт:** GitHub-approve недоступен (автор не одобрит свой PR). Приёмка =
   зелёные врата + вердикт. PR опционален.
 - **Атрибуция:** ветка `agent/<dev-id>/…` + трейлер `Co-Authored-By` (ставит хук).
-- Инвариант: основная ветка всегда зелёная. Хук `.metronome/hooks/pre-push` защищает
+- Инвариант: основная ветка всегда зелёная. Хук `.metronome/core/hooks/pre-push` защищает
   **историю** (force-push, удаление веток); запрет прямых пушей в основную — правило.
 - Несколько аккаунтов → обычные PR-review и защита веток на GitHub.
 
 ## 6. Куда смотреть
 
-`.metronome/docs/{COORDINATION,ROLES,METHODOLOGY,SETUP}.md`, `.metronome/PROJECT.md`,
-`.metronome/templates/*`.
+`.metronome/docs/<lang>/{COORDINATION,ROLES,METHODOLOGY,SETUP}.md`, `.metronome/PROJECT.md`,
+`.metronome/core/templates/*`.

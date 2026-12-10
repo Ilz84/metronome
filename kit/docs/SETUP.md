@@ -5,24 +5,30 @@ git **Git Bash**).
 
 ## 1. Устройство
 
+Почта для атрибуции коммитов — в локальном git-config (установщик её не пишет):
+
 ```sh
-git config metronome.devId  <id>          # уникальный id из agents/dev-ids.txt
-git config metronome.email  <you@…>       # необязательно (иначе noreply-адрес)
+git config metronome.email   <you@example.com>   # реальный адрес
+git config metronome.noreply <ID+login>          # канонический GitHub-noreply
 ```
 
-Заведи свой id в `agents/dev-ids.txt` (не переиспользуй чужой — иначе удалённая
-координация «со-владения» сломается).
+Хук `.metronome/core/hooks/prepare-commit-msg` берёт `metronome.email`; если он не
+задан — `metronome.noreply` (к нему дописывается `@users.noreply.github.com`); если
+не задан ни один — трейлер не ставится.
+
+Заведи свой id в `.metronome/config/dev-ids.txt` (не переиспользуй чужой — иначе
+удалённая координация «со-владения» сломается).
 
 ## 2. Хуки
 
-Хук `.metronome/hooks/pre-push` защищает историю защищённых веток. Если установщик
+Хук `.metronome/core/hooks/pre-push` защищает историю защищённых веток. Если установщик
 сообщил, что `core.hooksPath` свободен, он уже включил хуки. Иначе — так:
 
 ```sh
-git config core.hooksPath .metronome/hooks
+git config core.hooksPath .metronome/core/hooks
 ```
 
-**Проверка:** `sh .metronome/hooks/pre-push </dev/null` не должен падать; реальное
+**Проверка:** `sh .metronome/core/hooks/pre-push </dev/null` не должен падать; реальное
 срабатывание — `git push` в защищённую ветку с force.
 
 > **Важно.** `core.hooksPath` **не объединяется** с `.git/hooks` и с чужими
@@ -30,10 +36,11 @@ git config core.hooksPath .metronome/hooks
 > предупредит и **не** включит хуки; тогда либо оставь защиту правилом, либо настрой
 > цепочку хуков вручную. `install.sh status` всегда об этом сообщает.
 
-Плюс добавь защищённые ветки в конфиг (хук читает отсюда):
+Плюс перечисли защищённые ветки в `.metronome/config/protected` (по одной на строку;
+хук читает этот файл, переходный фолбэк — `git config metronome.protected`):
 
-```sh
-git config metronome.protected "master main claims"
+```
+master main claims
 ```
 
 ## 3. Совместимость инструментов агентов
@@ -50,7 +57,9 @@ ln -s AGENTS.md CLAUDE.md        # Claude Code/Anthropic
 
 ## 4. Атрибуция (несколько устройств — один аккаунт)
 
-- Трейлер `Co-Authored-By: Agent <…>` ставит хук `prepare-commit-msg` из `metronome.devId`.
+- Трейлер `Co-Authored-By: Agent <…>` ставит хук `.metronome/core/hooks/prepare-commit-msg`:
+  берётся `git config metronome.email`, иначе `git config metronome.noreply`
+  (канонический GitHub-noreply `ID+login`); если не задано ни одного — трейлер не ставится.
 - Чтобы свести разные email устройств к одной канонической личности, заведи
   `.mailmap` (см. `git help mailmap`).
 

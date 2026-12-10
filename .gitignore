@@ -2,3 +2,9 @@
 /_t*/
 .DS_Store
 Thumbs.db
+
+# Состояние оркестрации (Deepwork).
+.slim/
+
+# Python
+__pycache__/

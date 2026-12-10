@@ -1,24 +1,31 @@
 #!/bin/sh
-# .metronome/hooks/prepare-commit-msg — трейлер Co-Authored-By из `git config metronome.devId`.
+# .metronome/hooks/prepare-commit-msg — трейлер Co-Authored-By по устройству.
 #
-# При одном аккаунте на несколько устройств трейлер — единственная по-устройственная
-# атрибуция. Почта: `git config metronome.email`, иначе <dev-id>@users.noreply.github.com.
+# Почта берётся из `git config metronome.email` (реальный адрес) либо из
+# `git config metronome.noreply` — канонического GitHub-noreply `ID+login`
+# (к нему дописывается `@users.noreply.github.com`), который реально
+# привязывается к аккаунту. Если ни один не задан — трейлер НЕ ставится
+# (невалидный `<dev-id>@users.noreply.github.com` больше не пишем).
 #
 # $1 — путь к файлу сообщения; $2 — источник (message/merge/squash/template/…).
 msgfile="$1"
 source="$2"
 
-# Вписываем только для обычных сообщений (не для merge/squash-шаблонов).
+# Атрибутируем обычные, squash- и merge-сообщения; прочие шаблоны пропускаем.
 case "$source" in
-    message|"") ;;
+    message|merge|squash|"") ;;
     *) exit 0 ;;
 esac
 
-id=$(git config --get metronome.devId 2>/dev/null || true)
-[ -z "$id" ] && exit 0
-
 email=$(git config --get metronome.email 2>/dev/null || true)
-[ -z "$email" ] && email="${id}@users.noreply.github.com"
+if [ -z "$email" ]; then
+    noreply=$(git config --get metronome.noreply 2>/dev/null || true)
+    case "$noreply" in
+        "") exit 0 ;;                                # почта не задана — трейлер не ставим
+        *@*) email="$noreply" ;;                     # уже полный адрес
+        *)   email="${noreply}@users.noreply.github.com" ;;
+    esac
+fi
 
 line="Co-Authored-By: Agent <${email}>"
 grep -qF "$line" "$msgfile" && exit 0

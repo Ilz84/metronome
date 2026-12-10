@@ -6,8 +6,9 @@
 git, не требует ``gh`` и не трогает рабочее дерево агента (использует git
 plumbing и временный индекс).
 
-Коды возврата: 0 — успех; 2 — ``held_by_other`` (задача занята, не брать);
-1 — ошибка.
+Коды возврата (см. works/spec_cli.md §4): 0 — успех; 1 — ``error`` (сеть,
+git, повреждённые данные, branch protection); 2 — ``held`` (задача занята
+другим владельцем); 3 — ``contended`` (проиграна гонка CAS, ретраи исчерпаны).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ MAX_RETRY = 5
 RC_OK = 0
 RC_ERROR = 1
 RC_HELD = 2
+RC_CONTENDED = 3
 
 
 # --- чистые функции (тестируются без git) ----------------------------------
@@ -250,14 +252,15 @@ def push(cwd, remote, branch, commit):
 
 
 def _is_contention(err: str) -> bool:
-    """Отказ push из-за гонки (non-fast-forward), а не сетевой/прочей ошибки.
+    """Отказ push из-за гонки CAS (non-fast-forward), а не прочей ошибки.
 
-    Классифицировать важно: только гонку ретраим и трактуем как «занято»;
-    сетевой сбой должен быть честной ошибкой, а не «HELD_BY_OTHER» (P0-1).
+    Только реальную гонку ретраим и трактуем как «занято». Branch protection,
+    отклонение pre-receive-хуком, сетевой сбой — честный rc 1, а не «HELD»
+    (rab §5.4, spec_cli §9.1). Поэтому ловим лишь ``non-fast-forward`` /
+    ``fetch first``, но НЕ общий ``failed to push some refs`` / ``[rejected]``.
     """
     e = (err or "").lower()
-    return ("non-fast-forward" in e or "fetch first" in e
-            or "[rejected]" in e or "failed to push some refs" in e)
+    return "non-fast-forward" in e or "fetch first" in e
 
 
 # --- операции ---------------------------------------------------------------
@@ -271,7 +274,7 @@ def _valid_task_id(task_id):
 
 def _claim_path(config, task_id):
     if not _valid_task_id(task_id):
-        raise ValueError(f"недопустимый task-id: {task_id!r}")
+        raise ValueError(f"invalid task-id: {task_id!r}")
     return f"{config['dir']}/{task_id}.json"
 
 
@@ -289,18 +292,18 @@ def op_init(args):
     ref = remote_ref(cfg["remote"], cfg["branch"])
     base = fetch(cwd, cfg["remote"], cfg["branch"])
     if base or ref_sha(cwd, ref):
-        print(f"Ветка {cfg['branch']} уже существует.")
+        print(f"Branch {cfg['branch']} already exists.")
         return RC_OK
     new = commit_with_change(cwd, None, message=f"init: {cfg['branch']} registry")
     ok, err = push(cwd, cfg["remote"], cfg["branch"], new)
     if ok:
-        print(f"Ветка {cfg['branch']} создана.")
+        print(f"Branch {cfg['branch']} created.")
         return RC_OK
     if _is_contention(err):
         # гонка двух init — ветку уже создал другой ПК, это не ошибка
-        print(f"Ветка {cfg['branch']} уже существует.")
+        print(f"Branch {cfg['branch']} already exists.")
         return RC_OK
-    print(f"Не удалось создать ветку: {err}", file=sys.stderr)
+    print(f"failed to create branch: {err}", file=sys.stderr)
     return RC_ERROR
 
 
@@ -311,9 +314,9 @@ def _print_resume(claim):
         print(f"  git fetch origin {br}")
         print(f"  git checkout -B {br} origin/{br}")
     if claim.get("head"):
-        print(f"  # последний checkpoint: {claim['head']}")
+        print(f"  # last checkpoint: {claim['head']}")
     if claim.get("progress"):
-        print(f"  # что уже сделано: {claim['progress']}")
+        print(f"  # progress so far: {claim['progress']}")
 
 
 def op_claim(args):
@@ -336,10 +339,18 @@ def _claim_like(args, force):
             if raw:
                 existing = _safe_json(raw)
         if decide(existing, args.owner, force=force) == "held_by_other":
-            print(f"HELD_BY_OTHER {args.task}: {existing.get('owner')}")
+            print(f"HELD_BY_OTHER {args.task} {existing.get('owner')}")
             return RC_HELD
-        default_branch = (existing or {}).get("branch") or f"agent/{args.owner}/{args.task}"
-        branch_name = args.branch_name or default_branch
+        prev_owner = existing.get("owner") if existing else None
+        takeover = bool(existing) and prev_owner != args.owner
+        # Ветка: takeover НЕ наследует ветку предшественника (rab §5.4);
+        # по умолчанию agent/<new-owner>/<task-id> (spec_cli §9.1.3).
+        if args.branch_name:
+            branch_name = args.branch_name
+        elif not takeover and existing and existing.get("branch"):
+            branch_name = existing["branch"]
+        else:
+            branch_name = f"agent/{args.owner}/{args.task}"
         claim = build_claim(
             args.task, args.owner, args.pc_id or args.owner,
             branch_name, args.ttl, args.note,
@@ -347,22 +358,24 @@ def _claim_like(args, force):
         carry_over(claim, existing)
         new = commit_with_change(
             cwd, base, add={path: json.dumps(claim, ensure_ascii=False, indent=2) + "\n"},
-            message=f"{'takeover' if existing else 'claim'} {args.task} by {args.owner}",
+            message=f"{'takeover' if takeover else 'claim'} {args.task} by {args.owner}",
         )
         ok, err = push(cwd, cfg["remote"], cfg["branch"], new)
         if ok:
-            verb = "TAKEN_OVER" if existing else "CLAIMED"
-            print(f"{verb} {args.task} by {args.owner}")
-            _print_resume(claim)
+            if takeover:
+                print(f"TAKEN_OVER {args.task} from {prev_owner}")
+                _print_resume(claim)
+            else:
+                print(f"CLAIMED {args.task} by {args.owner}")
             return RC_OK
         if not _is_contention(err):
-            print(f"Ошибка push: {err}", file=sys.stderr)
+            print(f"push failed: {err}", file=sys.stderr)
             return RC_ERROR
-    print(f"CONTENDED {args.task}: не удалось взять за {MAX_RETRY} попыток", file=sys.stderr)
-    return RC_HELD
+    print(f"CONTENDED {args.task} after {MAX_RETRY} attempts", file=sys.stderr)
+    return RC_CONTENDED
 
 
-def _mutate_owned(args, mutate, message):
+def _mutate_owned(args, mutate, message, on_missing=None):
     cwd = repo_root(os.getcwd())
     cfg = _config(args)
     path = _claim_path(cfg, args.task)
@@ -370,29 +383,35 @@ def _mutate_owned(args, mutate, message):
     for _ in range(MAX_RETRY):
         base = fetch(cwd, cfg["remote"], cfg["branch"])
         if not base:
-            print(f"Нет ветки {cfg['branch']}", file=sys.stderr)
+            if on_missing is not None:
+                on_missing()
+                return RC_OK
+            print(f"no branch {cfg['branch']}", file=sys.stderr)
             return RC_ERROR
         raw = read_file(cwd, ref, path)
         if not raw:
-            print(f"Задача {args.task} не найдена", file=sys.stderr)
+            if on_missing is not None:
+                on_missing()
+                return RC_OK
+            print(f"task {args.task} not found", file=sys.stderr)
             return RC_ERROR
         data = _safe_json(raw)
         if data is None:
-            print(f"Запись {args.task} повреждена — обнови вручную", file=sys.stderr)
+            print(f"claim {args.task} is corrupted; fix it manually", file=sys.stderr)
             return RC_ERROR
         if data.get("owner") != args.owner:
-            print(f"Задача {args.task} принадлежит {data.get('owner')}", file=sys.stderr)
-            return RC_ERROR
+            print(f"HELD_BY_OTHER {args.task} {data.get('owner')}")
+            return RC_HELD
         add, remove = mutate(data)
         new = commit_with_change(cwd, base, add=add, remove=remove, message=message)
         ok, err = push(cwd, cfg["remote"], cfg["branch"], new)
         if ok:
             return RC_OK
         if not _is_contention(err):
-            print(f"Ошибка push: {err}", file=sys.stderr)
+            print(f"push failed: {err}", file=sys.stderr)
             return RC_ERROR
     print(f"CONTENDED {args.task}", file=sys.stderr)
-    return RC_ERROR
+    return RC_CONTENDED
 
 
 def op_heartbeat(args):
@@ -408,8 +427,8 @@ def op_heartbeat(args):
                       cwd, check=False)
             reachable = anc.returncode == 0
     if sha and not reachable:
-        print("ПРЕДУПРЕЖДЕНИЕ: HEAD не найден на remote-ветке — запуши ветку, "
-              "иначе чекпоинт не поможет перехвату.", file=sys.stderr)
+        print("WARNING: HEAD is not on the remote branch — push it, "
+              "otherwise the checkpoint will not help takeover.", file=sys.stderr)
 
     def mutate(data):
         data["heartbeat_at"] = now_utc()
@@ -428,11 +447,18 @@ def op_heartbeat(args):
 
 
 def op_release(args):
+    already = []
+
     def mutate(_data):
         return {}, [_claim_path(_config(args), args.task)]
 
-    rc = _mutate_owned(args, mutate, f"release {args.task} by {args.owner}")
-    if rc == RC_OK:
+    def on_missing():
+        already.append(True)
+        print(f"RELEASED {args.task} (already free)")
+
+    rc = _mutate_owned(args, mutate, f"release {args.task} by {args.owner}",
+                       on_missing=on_missing)
+    if rc == RC_OK and not already:
         print(f"RELEASED {args.task}")
     return rc
 
@@ -444,21 +470,21 @@ def op_status(args):
     fetch(cwd, cfg["remote"], cfg["branch"])
     raw = read_file(cwd, ref, _claim_path(cfg, args.task))
     if not raw:
-        print(f"{args.task}: свободна")
+        print(f"{args.task}: free")
         return RC_OK
     data = _safe_json(raw)
     if data is None:
-        print(f"{args.task}: запись повреждена", file=sys.stderr)
+        print(f"{args.task}: claim is corrupted", file=sys.stderr)
         return RC_ERROR
-    state = "просрочена" if is_expired(data) else "занята"
-    print(f"{args.task}: {state} — owner={data.get('owner')} "
+    state = "expired" if is_expired(data) else "held"
+    print(f"{args.task}: {state} owner={data.get('owner')} "
           f"heartbeat={data.get('heartbeat_at')} ttl={data.get('ttl_seconds')}")
     if data.get("branch"):
         print(f"  branch={data['branch']} head={data.get('head') or '-'}")
     if data.get("prev_owners"):
         print(f"  prev_owners={data['prev_owners']}")
     if data.get("progress"):
-        print(f"  progress: {data['progress']}")
+        print(f"  progress={data['progress']}")
     return RC_OK
 
 
@@ -471,17 +497,16 @@ def op_list(args):
     files = {n: (read_file(cwd, ref, n) or "") for n in names}
     claims = parse_claims(files)
     if not claims:
-        print("Реестр пуст.")
+        print("registry: empty")
         return RC_OK
     for c in sorted(claims, key=lambda x: x.get("task_id", "")):
-        flag = " [просрочена]" if is_expired(c) else ""
-        extra = ""
-        if isinstance(c.get("head"), str):
-            extra = f" head={c['head'][:8]}"
-        if c.get("progress"):
-            extra += f" «{c['progress']}»"
-        print(f"- {c.get('task_id')}: owner={c.get('owner')} "
-              f"heartbeat={c.get('heartbeat_at')}{flag}{extra}")
+        line = (f"- {c.get('task_id')} owner={c.get('owner')} "
+                f"heartbeat={c.get('heartbeat_at')} ttl={c.get('ttl_seconds')}")
+        if isinstance(c.get("head"), str) and c["head"]:
+            line += f" head={c['head'][:8]}"
+        if is_expired(c):
+            line += " expired"
+        print(line)
     return RC_OK
 
 
@@ -492,7 +517,7 @@ def op_reap(args):
     for _ in range(MAX_RETRY):
         base = fetch(cwd, cfg["remote"], cfg["branch"])
         if not base:
-            print("Реестр пуст.")
+            print("registry: empty")
             return RC_OK
         names = [n for n in list_files(cwd, ref) if n.startswith(cfg["dir"] + "/")]
         stale = []
@@ -502,16 +527,16 @@ def op_reap(args):
             if data and is_expired(data, default_ttl=ttl):
                 stale.append(name)
         if not stale:
-            print("Просроченных лиз нет.")
+            print("no expired leases")
             return RC_OK
         new = commit_with_change(cwd, base, remove=stale,
                                  message=f"reap {len(stale)} expired claim(s)")
         ok, err = push(cwd, cfg["remote"], cfg["branch"], new)
         if ok:
-            print(f"Снято просроченных: {len(stale)}")
+            print(f"reaped {len(stale)} expired claim(s)")
             return RC_OK
         if not _is_contention(err):
-            print(f"Ошибка push: {err}", file=sys.stderr)
+            print(f"push failed: {err}", file=sys.stderr)
             return RC_ERROR
     print("CONTENDED reap", file=sys.stderr)
     return RC_ERROR
@@ -528,7 +553,7 @@ def _safe_json(text):
 # --- CLI --------------------------------------------------------------------
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="claim.py", description="Реестр задач агентов (git push-CAS)")
+    p = argparse.ArgumentParser(prog="claim.py", description="Agent task registry (git push-CAS)")
     p.add_argument("--remote", default=os.environ.get("METRONOME_CLAIMS_REMOTE", DEFAULT_REMOTE))
     p.add_argument("--branch", default=os.environ.get("METRONOME_CLAIMS_BRANCH", DEFAULT_BRANCH))
     p.add_argument("--dir", default=os.environ.get("METRONOME_CLAIMS_DIR", DEFAULT_DIR))
@@ -552,12 +577,12 @@ def build_parser():
     t.add_argument("--ttl", type=int, default=DEFAULT_TTL)
     t.add_argument("--note", default="")
     t.add_argument("--force", action="store_true",
-                   help="перехватить даже активную (не истёкшую) лизу")
+                   help="take over even an active (non-expired) lease")
 
     hb = sub.add_parser("heartbeat")
     hb.add_argument("task")
     hb.add_argument("--owner", required=True)
-    hb.add_argument("--progress", default=None, help="короткая заметка о прогрессе")
+    hb.add_argument("--progress", default=None, help="short progress note")
 
     for name in ("release", "status"):
         s = sub.add_parser(name)
@@ -592,10 +617,10 @@ def main(argv=None):
     try:
         return HANDLERS[args.cmd](args)
     except GitError as exc:
-        print(f"Ошибка git: {exc}", file=sys.stderr)
+        print(f"git error: {exc}", file=sys.stderr)
         return RC_ERROR
     except ValueError as exc:
-        print(f"Ошибка: {exc}", file=sys.stderr)
+        print(f"error: {exc}", file=sys.stderr)
         return RC_ERROR
 
 

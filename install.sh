@@ -40,6 +40,15 @@ die()  { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
 in_git()        { git -C "$target" rev-parse --git-dir >/dev/null 2>&1; }
 cur_hookspath() { git -C "$target" config --get core.hooksPath 2>/dev/null || true; }
 
+# T1.2: core.hooksPath ставится относительным путём от корня репо. Установка в
+# подкаталог молча делает хуки мёртвыми — поэтому требуем, чтобы target был корнем.
+# --show-prefix пуст ровно тогда, когда CWD == корень (не зависит от формата путей).
+ensure_repo_root() {
+    in_git || return 0
+    pfx=$(git -C "$target" rev-parse --show-prefix 2>/dev/null || true)
+    [ -z "$pfx" ] || die "target не корень git-репозитория (префикс: $pfx) — core.hooksPath относителен корня, установка в подкаталог ломает хуки."
+}
+
 framework_collisions() {
     found=""
     [ -d "$target/.husky" ]               && found="$found .husky"
@@ -55,6 +64,15 @@ manifest_get() { sed -n "s/^$1=//p" "$target/$MANIFEST" 2>/dev/null || true; }
 # Вписать/заменить управляемый блок в файле $1.
 do_block_write() {
     f="$1"; tmp="$f.metronome.$$"
+
+    # T1.1: begin без end — awk ушёл бы в skip до EOF и молча удалил весь хвост.
+    # Поэтому: не перезаписываем файл, сохраняем копию в .metronome.bak и отказываемся.
+    if grep -qF "$BEGIN_PREFIX" "$f" 2>/dev/null && ! grep -qF "$END" "$f" 2>/dev/null; then
+        bak="$target/$NS.bak"
+        cp -p "$f" "$bak"
+        die "$AGENTS содержит '$BEGIN_PREFIX' без '$END' — файл НЕ перезаписан; копия: $bak"
+    fi
+
     if grep -qF "$BEGIN_PREFIX" "$f" 2>/dev/null; then
         awk -v bp="$BEGIN_PREFIX" -v e="$END" -v beg="$BEGIN" -v bf="$BLOCK_SRC" '
             BEGIN { while ((getline l < bf) > 0) block = block l "\n" }
@@ -80,6 +98,9 @@ do_block_remove() {
 }
 
 do_install() {
+    # T1.2: отказываемся ставить в подкаталог git-репозитория.
+    ensure_repo_root
+
     mkdir -p "$target/$NS"
 
     # Сохраняем прежние решения (для update и честного uninstall).
@@ -87,8 +108,29 @@ do_install() {
     prev_hp_set=$(manifest_get hookspath_set)
     prev_hp_prev=$(manifest_get hookspath_previous)
 
+    # --- T1.3 (ВРЕМЕННЫЙ ФИКС до T3.1): user-owned файлы не перезаписываются из kit/. ---
+    # Жёсткий список вместо карты владения; полноценная ownership-map — задача T3.1.
+    # Файлы, убранные из kit, не удаляются (tar -xf только распаковывает поверх).
+    USER_OWNED="PROJECT.md"
+    preserve_dir="$target/$NS/.metronome-preserve.$$"
+    saved=""
+    for uo in $USER_OWNED; do
+        if [ -e "$target/$NS/$uo" ]; then
+            mkdir -p "$preserve_dir/$(dirname -- "$uo")"
+            cp -R "$target/$NS/$uo" "$preserve_dir/$(dirname -- "$uo")/"
+            saved="$saved $uo"
+        fi
+    done
+
     # 1. Файлы системы (каталог .metronome контрактно наш — перезапись безопасна).
     ( cd "$KIT_SRC" && tar -cf - . ) | ( cd "$target/$NS" && tar -xf - )
+
+    # Восстанавливаем user-owned поверх распакованного kit/.
+    for uo in $saved; do
+        cp -R "$preserve_dir/$uo" "$target/$NS/$uo"
+        say "  $uo — сохранён (user-owned, не перезаписан из kit/)"
+    done
+    rm -rf "$preserve_dir"
     chmod +x "$target/$NS/hooks/pre-push" "$target/$NS/hooks/prepare-commit-msg" 2>/dev/null || true
 
     # 2. AGENTS.md: создать или вписать блок.
@@ -206,13 +248,19 @@ do_status() {
     if in_git; then
         cur=$(cur_hookspath)
         if [ "$cur" = "$NS/hooks" ]; then
-            say "  core.hooksPath: $cur (наш)"
+            # T1.2: не рапортуем «наш», если каталога хуков фактически нет.
+            if [ -d "$target/$NS/hooks" ]; then
+                say "  core.hooksPath: $cur (наш)"
+            else
+                say "  core.hooksPath: $cur — но каталога $NS/hooks НЕТ (хуки мертвы)"
+            fi
         elif [ -z "$cur" ]; then
             say "  core.hooksPath: не задан — хуки metronome НЕ активны"
         else
             say "  core.hooksPath: $cur (чужой) — хуки metronome НЕ активны"
         fi
-        col=$(framework_collisions); [ -n "$col" ] && say "  конкурирующие хуки:$col"
+        col=$(framework_collisions)
+        if [ -n "$col" ]; then say "  конкурирующие хуки:$col"; fi
     else
         say "  git: нет"
     fi

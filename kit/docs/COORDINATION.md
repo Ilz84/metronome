@@ -46,32 +46,26 @@
 
 ## 3. Как взять задачу
 
-### 3a. Хелпер (опционально)
+### 3a. CLI (канон)
 
-Если в проекте доступен Python, есть готовый хелпер `.metronome/tools/claim.py`
-(stdlib, без зависимостей; см. §6). Он реализует claim/heartbeat/takeover/release.
-
-### 3b. Вручную (гарантированный путь, без зависимостей)
-
-Работает в любом проекте — только `git`:
+Реестр — заменяемый backend за контрактом CLI (`spec_cli`). Взятие задачи —
+одна команда; идентичность владельца берётся из `.metronome/config/device`:
 
 ```sh
-git fetch origin claims
-
-# прочитать запись задачи (если есть) — занята ли
-git cat-file -e origin/claims:claims/<task-id>.json 2>/dev/null && echo "задача существует — проверь ttl/владельца"
-
-# взять временное рабочее дерево ветки-реестра
-git worktree add -B _claims_tmp origin/claims
-# ... создать/обновить _claims_tmp/claims/<task-id>.json (owner, branch, head, ttl) ...
-git -C _claims_tmp add -A
-git -C _claims_tmp commit -m "claim <task-id>"
-git -C _claims_tmp push origin HEAD:claims       # отказ non-fast-forward => ЗАДАЧА ЗАНЯТА
-git worktree remove _claims_tmp --force
+metronome task take <task-id>
 ```
 
-Отказ push по non-fast-forward = **гонка, задача занята** (не «сеть сломалась»).
-При отказе по сети/аутентификации — это ошибка, повтори, а не считай занятой.
+CLI печатает результат (`CLAIMED | TAKEN_OVER | HELD_BY_OTHER | CONTENDED`) и
+строку `next:` — готовую следующую команду. Прочие операции —
+`metronome task heartbeat|release|list`.
+
+### 3b. Низкоуровневый путь (справка)
+
+Если CLI недоступен, ту же операцию выполняет stdlib-хелпер
+`.metronome/core/tools/claim.py` (claim/heartbeat/takeover/release; см. §6) —
+CLI лишь оборачивает его. Ручная git-процедура взятия (голым `git`, без хелпера)
+не документируется: единственный поддерживаемый путь — CLI/хелпер
+(прежняя ручная команда содержала неверный аргумент `worktree`, rab §4.3).
 
 ## 4. Handover без потери прогресса
 
@@ -94,20 +88,23 @@ git worktree remove _claims_tmp --force
 
 ## 6. Хелпер `claim.py` (опциональный)
 
+Backend реестра — stdlib-хелпер `.metronome/core/tools/claim.py` (профиль full);
+CLI `metronome task …` оборачивает его. Прямые вызовы (сервисный путь):
+
 ```sh
 # один раз: создать ветку claims
-python .metronome/tools/claim.py init
+python .metronome/core/tools/claim.py init
 # взять задачу
-python .metronome/tools/claim.py claim <task-id> --owner <dev-id> \
+python .metronome/core/tools/claim.py claim <task-id> --owner <dev-id> \
     --branch-name agent/<dev-id>/<task-id>-<topic> --ttl 1800
 # держать аренду и чекпоинт
-python .metronome/tools/claim.py heartbeat <task-id> --owner <dev-id> --progress "…"
+python .metronome/core/tools/claim.py heartbeat <task-id> --owner <dev-id> --progress "…"
 # перехват просроченной (с сохранением прогресса)
-python .metronome/tools/claim.py takeover <task-id> --owner <dev-id>
+python .metronome/core/tools/claim.py takeover <task-id> --owner <dev-id>
 # список / статус / освобождение
-python .metronome/tools/claim.py list
-python .metronome/tools/claim.py status <task-id>
-python .metronome/tools/claim.py release <task-id> --owner <dev-id>
+python .metronome/core/tools/claim.py list
+python .metronome/core/tools/claim.py status <task-id>
+python .metronome/core/tools/claim.py release <task-id> --owner <dev-id>
 ```
 
 Коды возврата: `0` — успех; `2` — `held_by_other` (занято, **не брать**);
@@ -115,7 +112,8 @@ python .metronome/tools/claim.py release <task-id> --owner <dev-id>
 
 Переменные: `METRONOME_CLAIMS_REMOTE/BRANCH/DIR`,
 `METRONOME_AGENT_NAME/METRONOME_AGENT_EMAIL` (идентичность коммитов реестра).
-Заготовка записи — `claims/_template.json`.
+Схема записи реестра — §1; отдельный файл-заготовка не нужен (запись создаёт
+хелпер/CLI).
 
 ## 7. Несколько задач на одном устройстве
 
