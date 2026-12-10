@@ -93,3 +93,7 @@ sh /tmp/metronome/install.sh uninstall /path/to/your/project
 
 > Замечание по имени: каталог называется `.metronome/`. Если в экосистеме появится
 > зарезервированное имя — переименование делается одной константой `NS` в `install.sh`.
+
+## Лицензия
+
+MIT — см. `LICENSE`.
