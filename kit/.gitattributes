@@ -1,2 +1,3 @@
-hooks/** text eol=lf
+core/hooks/** text eol=lf
+core/tools/** text eol=lf
 metronome text eol=lf

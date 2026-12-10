@@ -1,0 +1,4 @@
+# Protected branches: one per line ('#' is a comment).
+# Read by core/hooks/pre-push.
+master
+main

@@ -1,0 +1,92 @@
+# SETUP.md - device and project setup
+
+Done **once per device**. Only git is required (on Windows, the **Git Bash**
+bundled with git).
+
+## 1. Device
+
+Device identity is canonical in `.metronome/config/device` (`id=`, `email=`); git
+config `metronome.*` is only a transitional fallback. Create the device file from
+the sample (the installer never seeds it):
+
+```sh
+cp .metronome/core/templates/device.sample .metronome/config/device
+```
+
+Fill in `id=` (your dev-id) and `email=` (commit attribution). The
+`.metronome/core/hooks/prepare-commit-msg` hook reads `email=` from this file; if
+the file or the field is missing, it falls back to `git config metronome.email`,
+then `git config metronome.noreply` (canonical `ID+login` gets
+`@users.noreply.github.com` appended); if none is set, no trailer is added.
+
+Add your id to `.metronome/config/dev-ids.txt` as well - this is the shared
+registry of all device ids, not the current device's identity (do not reuse
+someone else's id: a shared id breaks remote co-ownership coordination).
+
+## 2. Hooks
+
+The `.metronome/core/hooks/pre-push` hook protects the history of protected
+branches. If the installer reported that `core.hooksPath` is free, it already
+enabled the hooks. Otherwise do this:
+
+```sh
+git config core.hooksPath .metronome/core/hooks
+```
+
+**Check:** `sh .metronome/core/hooks/pre-push </dev/null` must not fail; the real
+trigger is a forced `git push` to a protected branch.
+
+> **Important.** `core.hooksPath` does **not** merge with `.git/hooks` or with
+> third-party hook managers (husky/lefthook/pre-commit). If they are already in
+> use, the installer warns and does **not** enable the hooks; then either keep the
+> protection as a rule or wire the hook chain manually. `.metronome/metronome status`
+> always reports this.
+
+Also list the protected branches in `.metronome/config/protected` (one per line;
+the hook reads this file, the transitional fallback is `git config metronome.protected`):
+
+```
+master main claims
+```
+
+## 3. Agent tool compatibility
+
+The root is `AGENTS.md` (the standard read by Codex, Claude Code, Gemini CLI,
+Aider, Cursor). If your tool looks for another name, make a thin shim:
+
+```sh
+ln -s AGENTS.md CLAUDE.md        # Claude Code/Anthropic
+# .cursorrules / GEMINI.md - likewise, with one line "see AGENTS.md"
+```
+
+Do not duplicate rules in shims - only link to AGENTS.md.
+
+## 4. Attribution (multiple devices - one account)
+
+- The `Co-Authored-By: Agent <…>` trailer is added by the
+  `.metronome/core/hooks/prepare-commit-msg` hook: it takes `email=` from
+  `.metronome/config/device`, otherwise `git config metronome.email`, then
+  `git config metronome.noreply` (the canonical GitHub noreply `ID+login`); if none
+  is set, no trailer is added.
+- To fold different device emails into one canonical identity, use
+  `.mailmap` (see `git help mailmap`).
+
+## 5. Merge serialization
+
+Merge queue is unavailable to a personal repository; serialization comes from the
+non-overlapping write zones and atomic claim by construction, the merge ritual, and
+optional server rules - see `.metronome/docs/<lang>/COORDINATION.md` §8.
+
+## 6. Installation check
+
+```sh
+.metronome/metronome doctor
+```
+
+Expected: `result: READY` with all checks `[ok]`; before setup the command prints
+`NOT_READY` and the fix commands.
+
+## 7. Fill in PROJECT.md
+
+Write down the environment commands, gates, main/protected branches, hot files,
+and backlog path - the core refers to this file.

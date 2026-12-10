@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Реестр задач для нескольких агентов на разных ПК (см. COORDINATION.md).
+"""Task registry for several agents on different PCs (see COORDINATION.md).
 
-Механизм: отдельная git-ветка ``claims`` + атомарный claim через push
-(compare-and-swap). Только стандартная библиотека. Работает поверх обычного
-git, не требует ``gh`` и не трогает рабочее дерево агента (использует git
-plumbing и временный индекс).
+Mechanism: a separate git branch ``claims`` + an atomic claim through push
+(compare-and-swap). Standard library only. Runs on top of plain git, does not
+require ``gh`` and does not touch the agent's working tree (it uses git
+plumbing and a temporary index).
 
-Коды возврата (см. works/spec_cli.md §4): 0 — успех; 1 — ``error`` (сеть,
-git, повреждённые данные, branch protection); 2 — ``held`` (задача занята
-другим владельцем); 3 — ``contended`` (проиграна гонка CAS, ретраи исчерпаны).
+Return codes (see works/spec_cli.md §4): 0 - success; 1 - ``error`` (network,
+git, corrupted data, branch protection); 2 - ``held`` (task taken by another
+owner); 3 - ``contended`` (lost the CAS race, retries exhausted).
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ RC_HELD = 2
 RC_CONTENDED = 3
 
 
-# --- чистые функции (тестируются без git) ----------------------------------
+# --- pure functions (tested without git) ------------------------------------
 
 def now_utc() -> str:
     return datetime.now(timezone.utc).strftime(TS_FMT)
@@ -64,7 +64,7 @@ def build_claim(task_id, owner, pc_id, branch, ttl_seconds, note="", now=None,
 
 
 def carry_over(new_claim, existing):
-    """Перенести преемственность: предшественник(и) + последний checkpoint."""
+    """Carry over continuity: predecessor(s) + the last checkpoint."""
     if not existing:
         return new_claim
     prev = list(existing.get("prev_owners") or [])
@@ -99,7 +99,7 @@ def is_expired(claim, now=None, default_ttl=DEFAULT_TTL) -> bool:
 
 
 def decide(existing, owner, now=None, force=False) -> str:
-    """'free' | 'held_by_self' | 'held_by_other' для запроса владельца ``owner``."""
+    """'free' | 'held_by_self' | 'held_by_other' for a request by owner ``owner``."""
     if not existing:
         return "free"
     if existing.get("owner") == owner:
@@ -112,7 +112,7 @@ def decide(existing, owner, now=None, force=False) -> str:
 
 
 def parse_claims(files: dict) -> list:
-    """files: {name: text}. Вернуть валидные claim-словари (без ``_``-шаблонов)."""
+    """files: {name: text}. Return valid claim dicts (without ``_`` templates)."""
     out = []
     for name, text in files.items():
         base = name.rsplit("/", 1)[-1]
@@ -127,7 +127,7 @@ def parse_claims(files: dict) -> list:
     return out
 
 
-# --- git-слой ---------------------------------------------------------------
+# --- git layer --------------------------------------------------------------
 
 class GitError(RuntimeError):
     pass
@@ -174,10 +174,10 @@ def ref_sha(cwd, ref):
 
 
 def fetch(cwd, remote, branch):
-    """Обновить remote-ref. Вернуть sha ветки или None, если ветки нет.
+    """Refresh the remote ref. Return the branch sha, or None if the branch is absent.
 
-    Сетевые и прочие сбои (кроме «ветки нет») поднимают ``GitError`` — чтобы
-    вызывающий код не работал по устаревшему remote-ref (см. §6.7, P0-1).
+    Network and other failures (except "branch absent") raise ``GitError`` so the
+    calling code never works from a stale remote ref (see §6.7, P0-1).
     """
     proc = git(["fetch", "--quiet", remote, branch], cwd, check=False)
     if proc.returncode != 0:
@@ -202,7 +202,7 @@ def list_files(cwd, ref):
 
 
 def current_ref(cwd):
-    """(branch, sha) текущей рабочей копии — для checkpoint. ('', '') если нет."""
+    """(branch, sha) of the current working copy - for checkpoint. ('', '') if none."""
     branch = git(["rev-parse", "--abbrev-ref", "HEAD"], cwd, check=False).stdout.strip()
     sha = git(["rev-parse", "HEAD"], cwd, check=False).stdout.strip()
     if branch == "HEAD":  # detached
@@ -211,9 +211,9 @@ def current_ref(cwd):
 
 
 def commit_with_change(cwd, base_commit, add=None, remove=None, message=""):
-    """Построить новый коммит поверх base_commit; вернуть его sha.
+    """Build a new commit on top of base_commit; return its sha.
 
-    base_commit = None -> коммит без родителя (инициализация ветки).
+    base_commit = None -> a commit without a parent (branch initialization).
     add = {path: text}; remove = [path].
     """
     add = add or {}
@@ -252,21 +252,21 @@ def push(cwd, remote, branch, commit):
 
 
 def _is_contention(err: str) -> bool:
-    """Отказ push из-за гонки CAS (non-fast-forward), а не прочей ошибки.
+    """Push rejected due to a CAS race (non-fast-forward), not another error.
 
-    Только реальную гонку ретраим и трактуем как «занято». Branch protection,
-    отклонение pre-receive-хуком, сетевой сбой — честный rc 1, а не «HELD»
-    (rab §5.4, spec_cli §9.1). Поэтому ловим лишь ``non-fast-forward`` /
-    ``fetch first``, но НЕ общий ``failed to push some refs`` / ``[rejected]``.
+    Only a real race is retried and treated as "taken". Branch protection,
+    rejection by a pre-receive hook, a network failure - honest rc 1, not "HELD"
+    (rab §5.4, spec_cli §9.1). So we catch only ``non-fast-forward`` /
+    ``fetch first``, but NOT the generic ``failed to push some refs`` / ``[rejected]``.
     """
     e = (err or "").lower()
     return "non-fast-forward" in e or "fetch first" in e
 
 
-# --- операции ---------------------------------------------------------------
+# --- operations -------------------------------------------------------------
 
 def _valid_task_id(task_id):
-    """poka-yoke: task-id не должен быть путём (иначе запись ушла бы мимо claims/)."""
+    """poka-yoke: task-id must not be a path (otherwise the write would escape claims/)."""
     return (isinstance(task_id, str) and bool(task_id) and task_id not in (".", "..")
             and "/" not in task_id and "\\" not in task_id
             and not task_id.startswith("_"))
@@ -300,7 +300,7 @@ def op_init(args):
         print(f"Branch {cfg['branch']} created.")
         return RC_OK
     if _is_contention(err):
-        # гонка двух init — ветку уже создал другой ПК, это не ошибка
+        # race between two inits - another PC already created the branch, not an error
         print(f"Branch {cfg['branch']} already exists.")
         return RC_OK
     print(f"failed to create branch: {err}", file=sys.stderr)
@@ -343,8 +343,8 @@ def _claim_like(args, force):
             return RC_HELD
         prev_owner = existing.get("owner") if existing else None
         takeover = bool(existing) and prev_owner != args.owner
-        # Ветка: takeover НЕ наследует ветку предшественника (rab §5.4);
-        # по умолчанию agent/<new-owner>/<task-id> (spec_cli §9.1.3).
+        # Branch: takeover does NOT inherit the predecessor's branch (rab §5.4);
+        # by default agent/<new-owner>/<task-id> (spec_cli §9.1.3).
         if args.branch_name:
             branch_name = args.branch_name
         elif not takeover and existing and existing.get("branch"):
@@ -417,8 +417,9 @@ def _mutate_owned(args, mutate, message, on_missing=None):
 def op_heartbeat(args):
     cwd = repo_root(os.getcwd())
     branch, sha = current_ref(cwd)
-    # Чекпоинт полезен только если коммит достижим на remote (иначе перехватчик
-    # не найдёт head). Проверяем достижимость и предупреждаем (P0-2).
+    # The checkpoint is only useful if the commit is reachable on the remote
+    # (otherwise the takeover agent will not find head). Check reachability and
+    # warn (P0-2).
     reachable = False
     if sha and branch:
         pf = git(["fetch", "--quiet", args.remote, branch], cwd, check=False)

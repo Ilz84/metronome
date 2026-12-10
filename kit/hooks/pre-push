@@ -1,13 +1,29 @@
 #!/bin/sh
-# .metronome/hooks/pre-push — защита ИСТОРИИ защищённых веток.
+# .metronome/hooks/pre-push - protect history of protected branches.
 #
-# Запрещает: force-push в защищённую ветку и её удаление.
-# НЕ запрещает: обычный (fast-forward) push в основную ветку — это ПРАВИЛО,
-#              а не хук (git-хук видит только refs, не «кто именно пушит»).
+# Blocks: force-push into a protected branch and deletion of a protected branch.
+# Does NOT block: a normal (fast-forward) push to a main branch - that is a RULE,
+#                 not a hook (a git hook only sees refs, not "who is pushing").
 #
-# Список защищённых веток берётся из `git config metronome.protected`
-# (по умолчанию — master main claims).
-protected=$(git config --get metronome.protected 2>/dev/null || true)
+# Protected branch list: <repo-root>/.metronome/config/protected
+# (one branch per line, '#' starts a comment, blank lines are ignored).
+# Fallback when the file is absent: `git config metronome.protected`
+# (whitespace-separated). If still empty, the default is: master main claims.
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || root=$(pwd)
+protected_file="$root/.metronome/config/protected"
+
+protected=""
+if [ -f "$protected_file" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=${line%%#*}
+        line=$(printf '%s' "$line" | tr -d '[:space:]')
+        [ -n "$line" ] || continue
+        protected="$protected $line"
+    done < "$protected_file"
+else
+    protected=$(git config --get metronome.protected 2>/dev/null || true)
+fi
 [ -z "$protected" ] && protected="master main claims"
 
 zero=0000000000000000000000000000000000000000
@@ -24,17 +40,17 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     [ -z "$remote_ref" ] && continue
     is_protected "$remote_ref" || continue
 
-    # Удаление защищённой ветки (локально нулевой SHA).
+    # Deletion of a protected branch (local SHA is zero).
     if [ "$local_sha" = "$zero" ]; then
-        echo "pre-push: удаление защищённой ветки $remote_ref запрещено" >&2
+        echo "pre-push: deletion of protected branch $remote_ref is not allowed" >&2
         rc=1
         continue
     fi
 
-    # Ветка уже существует на remote и наш push не быстрый-вперёд => force.
+    # Branch exists on the remote and our push is not fast-forward => force.
     [ "$remote_sha" = "$zero" ] && continue
     if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
-        echo "pre-push: force-push в $remote_ref запрещён" >&2
+        echo "pre-push: force-push to $remote_ref is not allowed" >&2
         rc=1
     fi
 done

@@ -1,0 +1,28 @@
+[project]
+name = "metronome"
+version = "0.0.0"
+description = "Test harness and CI for the metronome kit (not a runtime package)"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "stage0: green today (static checks + POSITIVE rab §2/§3)",
+    "stage1: wave 1 (T1.1–T1.6)",
+    "stage2: wave 2 (CLI)",
+    "stage3: wave 3 (layout/profiles/lang)",
+    "stage4: wave 4 (verdict hook, if T4.2 lands)",
+    "stage5: wave 5 (doctor/uninstall/release/dogfood)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

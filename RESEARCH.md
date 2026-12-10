@@ -13,8 +13,9 @@
 - **Стандарта кросс-агентного claim/lock НЕТ.** Claude «agent teams» — экспериментально,
   в памяти, без меж-устройственного состояния; у Codex брокера нет. Наш реестр `claims` —
   та самая часть, которую действительно нужно писать самим.
-- **GitHub merge queue** нативно сериализует merge и держит trunk зелёным, но на приватном
-  репо plan-gated. **Bors-NG** объявлен deprecated в пользу merge queue.
+- **GitHub merge queue** нативно сериализует merge и держит trunk зелёным, но требует
+  организации-владельца: личным публичным репо недоступна; на приватном — платный план.
+  **Bors-NG** объявлен deprecated в пользу merge queue.
 - **Ревью при одном аккаунте:** правило «required approval» автор сам удовлетворить не
   может → дедлок. Роль-ревью — верный обход.
 - **Атрибуция:** `Co-authored-by` (email должен быть привязан к аккаунту) + `.mailmap`
@@ -32,7 +33,7 @@
 ## CONSIDER (тяжелее / по условию)
 
 - **lefthook** вместо голого `.githooks` — один Go-бинарь, параллельно, лучший Windows/монорепо. https://lefthook.dev/
-- **GitHub merge queue** — включить, если репо публичный или есть платный план. https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue
+- **GitHub merge queue** — включить, если репо принадлежит организации (для приватного — платный план). https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue
 - **Gerrit** — настоящие submit-правила и сериализация без оплаты GitHub; но self-host — ops-цена. https://gerrit-review.googlesource.com/Documentation/user-changeid.html
 - **jj (Jujutsu)** — локальные стеки/undo; но без git-хуков не несёт наш pre-push гейт. https://docs.jj-vcs.dev/latest/git-compatibility/
 - **Stacked PR** (свободный — git-branchless) при росте объёма PR. https://github.com/arxanas/git-branchless
@@ -51,5 +52,5 @@
 1. **Оставляем свой реестр `claims`** (lease/handoff) — аналога нет, это легитимно новое.
 2. Ядро — в `AGENTS.md` (стандарт); при желании — шимы для прочих инструментов.
 3. Ревью — ролью (уже так).
-4. Merge-сериализация — дисциплиной merge-queue; при публичном репо/плане — нативный merge queue.
+4. Merge-сериализация — ветка `claims` + merge-ритуал; merge queue недоступна личному репо (нужна организация-владелец).
 5. Атрибуция — трейлером (уже так); опц. `.mailmap` + per-device committer.

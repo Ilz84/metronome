@@ -1,275 +1,787 @@
 #!/bin/sh
-# metronome — установщик универсального механизма командной работы агентов.
+# metronome installer - layout=2 ownership-map.
 #
-#   sh install.sh install   [target]   # поставить (или доустановить) в проект
-#   sh install.sh update    [target]   # обновить .metronome/ из kit/
-#   sh install.sh status    [target]   # показать состояние
-#   sh install.sh uninstall [target]   # снять начисто (+ проверка остатков)
+#   sh install.sh install   [target] [profile=lite|standard|full] [lang=<xx>] [--dry-run]
+#   sh install.sh update    [target] [profile=lite|standard|full] [lang=<xx>] [--dry-run]
+#   sh install.sh status    [target]
+#   sh install.sh uninstall [target]
 #
-# Без зависимостей: только POSIX sh и git. Один установщик на все ОС —
-# на Windows достаточно Git Bash, который идёт вместе с git.
-#
-# Что делает установка (минимум вторжений в проект):
-#   - копирует kit/ -> .metronome/ (каталог .metronome контрактно наш);
-#   - вписывает управляемый блок в AGENTS.md (или создаёт его);
-#   - ставит core.hooksPath=.metronome/hooks ТОЛЬКО если он свободен;
-#   - пишет .metronome/manifest.txt (подсказка для чистого снятия).
+# No dependencies: POSIX sh + git + tar/awk/sed/grep/find. On Windows use Git Bash.
+# Output is always English (spec_i18n D4).
 set -eu
 
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 KIT_SRC="$DIR/kit"
-BLOCK_SRC="$DIR/AGENTS-BLOCK.md"
 VERSION=$(cat "$DIR/VERSION" 2>/dev/null || echo 0.0.0)
 NS=".metronome"
 AGENTS="AGENTS.md"
 MANIFEST="$NS/manifest.txt"
-BEGIN="<!-- metronome:begin v$VERSION -->"
 BEGIN_PREFIX="<!-- metronome:begin"
 END="<!-- metronome:end -->"
+BEGIN="<!-- metronome:begin v$VERSION -->"
+BLOCK_SRC="$DIR/AGENTS-BLOCK.md"
 
-cmd="${1:-status}"
-target="${2:-.}"
+cmd=status
+target=
+arg_profile=
+arg_lang=
+dry_run=0
+
+# Globals initialised for `set -u`.
+legacy=0
+resume=0
+legacy_seed=0
+profile=
+lang=
+old_profile=
+old_lang=
+old_mode=
+old_hp_set=
+old_hp_prev=
+hp_set=
+hp_prev=
+mode=
+saved_u=
+created_u=
+stage=
+trash=
+legacy_devid=
+legacy_email=
+legacy_protected=
+legacy_registry=
+legacy_registry_label=
+action=
 
 say()  { printf '%s\n' "$*"; }
-warn() { printf 'ВНИМАНИЕ: %s\n' "$*" >&2; }
-die()  { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
+warn() { printf 'WARNING: %s\n' "$*" >&2; }
+die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-[ -d "$KIT_SRC" ] || die "нет каталога kit рядом со скриптом ($KIT_SRC)"
-[ -d "$target" ]  || die "нет каталога проекта: $target"
+usage() {
+    cat <<'EOF'
+usage: sh install.sh <command> [target] [profile=lite|standard|full] [lang=<xx>] [--dry-run]
+
+commands:
+  install    create or re-apply the .metronome layout
+  update     replace the metronome-owned zone, keep user-owned files
+  status     show installation state
+  uninstall  remove the metronome-owned zone (user data is preserved)
+EOF
+}
+
+if [ $# -gt 0 ]; then
+    cmd=$1
+    shift
+fi
+for a in "$@"; do
+    case "$a" in
+        profile=*) arg_profile=${a#profile=} ;;
+        lang=*)    arg_lang=${a#lang=} ;;
+        --dry-run) dry_run=1 ;;
+        -h|--help) usage; exit 0 ;;
+        -*)        die "unknown option: $a" ;;
+        *)
+            if [ -z "$target" ]; then target=$a
+            else die "unexpected argument: $a"
+            fi ;;
+    esac
+done
+[ -n "$target" ] || target=.
+[ -d "$target" ] || die "project directory not found: $target"
+target=$(CDPATH= cd -- "$target" && pwd -P)
+
+case "$cmd" in
+    install|update|status|uninstall) : ;;
+    *) die "unknown command: $cmd (install|update|status|uninstall)" ;;
+esac
 
 in_git()        { git -C "$target" rev-parse --git-dir >/dev/null 2>&1; }
 cur_hookspath() { git -C "$target" config --get core.hooksPath 2>/dev/null || true; }
 
-# T1.2: core.hooksPath ставится относительным путём от корня репо. Установка в
-# подкаталог молча делает хуки мёртвыми — поэтому требуем, чтобы target был корнем.
-# --show-prefix пуст ровно тогда, когда CWD == корень (не зависит от формата путей).
+manifest_get() {
+    [ -f "$target/$MANIFEST" ] || return 0
+    sed -n "s/^$1=//p" "$target/$MANIFEST" 2>/dev/null | sed -n 1p
+}
+
+valid_profile() {
+    case "$1" in
+        lite|standard|full) return 0 ;;
+    esac
+    return 1
+}
+
+# T1.2: core.hooksPath is relative to the repo root; installing into a
+# subdirectory silently kills the hooks. Non-git targets are allowed (with a
+# warning) so migration can still copy data from a manual install.
 ensure_repo_root() {
     in_git || return 0
-    pfx=$(git -C "$target" rev-parse --show-prefix 2>/dev/null || true)
-    [ -z "$pfx" ] || die "target не корень git-репозитория (префикс: $pfx) — core.hooksPath относителен корня, установка в подкаталог ломает хуки."
+    _root=$(git -C "$target" rev-parse --show-toplevel 2>/dev/null || true)
+    [ -n "$_root" ] || return 0
+    _root=$(CDPATH= cd -- "$_root" && pwd -P)
+    [ "$_root" = "$target" ] || \
+        die "target is not the git repository root (repo root: $_root) - core.hooksPath is relative to the root; run the installer there"
 }
 
-framework_collisions() {
-    found=""
-    [ -d "$target/.husky" ]               && found="$found .husky"
-    [ -f "$target/lefthook.yml" ]         && found="$found lefthook.yml"
-    [ -f "$target/lefthook.yaml" ]        && found="$found lefthook.yaml"
-    [ -f "$target/.pre-commit-config.yaml" ] && found="$found .pre-commit-config.yaml"
-    [ -d "$target/.githooks" ]            && found="$found .githooks"
-    printf '%s' "$found"
-}
-
-manifest_get() { sed -n "s/^$1=//p" "$target/$MANIFEST" 2>/dev/null || true; }
-
-# Вписать/заменить управляемый блок в файле $1.
-do_block_write() {
-    f="$1"; tmp="$f.metronome.$$"
-
-    # T1.1: begin без end — awk ушёл бы в skip до EOF и молча удалил весь хвост.
-    # Поэтому: не перезаписываем файл, сохраняем копию в .metronome.bak и отказываемся.
-    if grep -qF "$BEGIN_PREFIX" "$f" 2>/dev/null && ! grep -qF "$END" "$f" 2>/dev/null; then
-        bak="$target/$NS.bak"
-        cp -p "$f" "$bak"
-        die "$AGENTS содержит '$BEGIN_PREFIX' без '$END' — файл НЕ перезаписан; копия: $bak"
+choose_block() {
+    if [ "$lang" != en ] && [ -f "$DIR/AGENTS-BLOCK.$lang.md" ]; then
+        BLOCK_SRC="$DIR/AGENTS-BLOCK.$lang.md"
+    else
+        BLOCK_SRC="$DIR/AGENTS-BLOCK.md"
+        [ "$lang" = en ] || warn "AGENTS-BLOCK.$lang.md not found; using the canonical English block"
     fi
+}
 
-    if grep -qF "$BEGIN_PREFIX" "$f" 2>/dev/null; then
+# T1.1: refuse to touch AGENTS.md when begin/end markers are unpaired.
+check_block_pairing() {
+    _f="$target/$AGENTS"
+    [ -f "$_f" ] || return 0
+    if grep -qF "$BEGIN_PREFIX" "$_f" 2>/dev/null && ! grep -qF "$END" "$_f" 2>/dev/null; then
+        _bak="$target/$NS.bak"
+        cp -p "$_f" "$_bak"
+        die "$AGENTS has '$BEGIN_PREFIX' without '$END' - file left unchanged; backup: $_bak"
+    fi
+}
+
+do_block_write() {
+    _f="$target/$AGENTS"
+    _tmp="$_f.metronome.$$"
+    check_block_pairing
+
+    if grep -qF "$BEGIN_PREFIX" "$_f" 2>/dev/null; then
         awk -v bp="$BEGIN_PREFIX" -v e="$END" -v beg="$BEGIN" -v bf="$BLOCK_SRC" '
             BEGIN { while ((getline l < bf) > 0) block = block l "\n" }
             index($0, bp) == 1 { print beg; printf "%s", block; skip = 1; next }
             skip && $0 == e { skip = 0; print e; next }
             skip { next }
             { print }
-        ' "$f" > "$tmp" && mv "$tmp" "$f"
+        ' "$_f" > "$_tmp" && mv "$_tmp" "$_f"
     else
-        { printf '\n%s\n' "$BEGIN"; cat "$BLOCK_SRC"; printf '%s\n' "$END"; } >> "$f"
+        { printf '\n%s\n' "$BEGIN"; cat "$BLOCK_SRC"; printf '%s\n' "$END"; } >> "$_f"
     fi
 }
 
-# Удалить управляемый блок из файла $1.
 do_block_remove() {
-    f="$1"; [ -f "$f" ] || return 0; tmp="$f.metronome.$$"
+    _f="$target/$AGENTS"
+    [ -f "$_f" ] || return 0
+    if grep -qF "$BEGIN_PREFIX" "$_f" 2>/dev/null && ! grep -qF "$END" "$_f" 2>/dev/null; then
+        warn "unpaired metronome markers in $AGENTS - block not removed"
+        return 0
+    fi
+    _tmp="$_f.metronome.$$"
     awk -v bp="$BEGIN_PREFIX" -v e="$END" '
         index($0, bp) == 1 { skip = 1; next }
         skip && $0 == e { skip = 0; next }
         skip { next }
         { print }
-    ' "$f" > "$tmp" && mv "$tmp" "$f"
+    ' "$_f" > "$_tmp" && mv "$_tmp" "$_f"
 }
 
-do_install() {
-    # T1.2: отказываемся ставить в подкаталог git-репозитория.
-    ensure_repo_root
-
-    mkdir -p "$target/$NS"
-
-    # Сохраняем прежние решения (для update и честного uninstall).
-    prev_mode=$(manifest_get agents_md)
-    prev_hp_set=$(manifest_get hookspath_set)
-    prev_hp_prev=$(manifest_get hookspath_previous)
-
-    # --- T1.3 (ВРЕМЕННЫЙ ФИКС до T3.1): user-owned файлы не перезаписываются из kit/. ---
-    # Жёсткий список вместо карты владения; полноценная ownership-map — задача T3.1.
-    # Файлы, убранные из kit, не удаляются (tar -xf только распаковывает поверх).
-    USER_OWNED="PROJECT.md"
-    preserve_dir="$target/$NS/.metronome-preserve.$$"
-    saved=""
-    for uo in $USER_OWNED; do
-        if [ -e "$target/$NS/$uo" ]; then
-            mkdir -p "$preserve_dir/$(dirname -- "$uo")"
-            cp -R "$target/$NS/$uo" "$preserve_dir/$(dirname -- "$uo")/"
-            saved="$saved $uo"
+detect_layout() {
+    legacy=0
+    resume=0
+    if [ -f "$target/$MANIFEST" ]; then
+        _lay=$(manifest_get layout)
+        _lay=${_lay:-1}
+        if [ "$_lay" != 2 ]; then
+            legacy=1
+        elif [ -d "$target/$NS/hooks" ] || [ -d "$target/$NS/tools" ] || [ -d "$target/$NS/templates" ]; then
+            resume=1
         fi
-    done
-
-    # 1. Файлы системы (каталог .metronome контрактно наш — перезапись безопасна).
-    ( cd "$KIT_SRC" && tar -cf - . ) | ( cd "$target/$NS" && tar -xf - )
-
-    # Восстанавливаем user-owned поверх распакованного kit/.
-    for uo in $saved; do
-        cp -R "$preserve_dir/$uo" "$target/$NS/$uo"
-        say "  $uo — сохранён (user-owned, не перезаписан из kit/)"
-    done
-    rm -rf "$preserve_dir"
-    chmod +x "$target/$NS/metronome" "$target/$NS/hooks/pre-push" "$target/$NS/hooks/prepare-commit-msg" 2>/dev/null || true
-
-    # 2. AGENTS.md: создать или вписать блок.
-    a="$target/$AGENTS"
-    if [ -n "$prev_mode" ]; then
-        mode="$prev_mode"
-    elif [ -f "$a" ]; then
-        mode="injected"
-    else
-        mode="created"; : > "$a"
+    elif [ -d "$target/$NS/hooks" ] || [ -d "$target/$NS/tools" ] || [ -d "$target/$NS/templates" ]; then
+        legacy=1
     fi
-    do_block_write "$a"
+}
 
-    # 3. core.hooksPath — ставим только если свободен.
-    hp_set="$prev_hp_set"; hp_prev="$prev_hp_prev"
+read_legacy_data() {
+    legacy_devid=$(git -C "$target" config --get metronome.devId 2>/dev/null || true)
+    legacy_email=$(git -C "$target" config --get metronome.email 2>/dev/null || true)
+    legacy_protected=$(git -C "$target" config --get metronome.protected 2>/dev/null || true)
+    legacy_registry=
+    legacy_registry_label=
+    if [ -f "$target/agents/dev-ids.txt" ]; then
+        legacy_registry="$target/agents/dev-ids.txt"
+        legacy_registry_label="agents/dev-ids.txt"
+    elif [ -f "$target/$NS/templates/dev-ids.txt" ]; then
+        legacy_registry="$target/$NS/templates/dev-ids.txt"
+        legacy_registry_label=".metronome/templates/dev-ids.txt"
+    fi
+}
+
+prepare_params() {
+    old_profile=$(manifest_get profile)
+    old_lang=$(manifest_get lang)
+    old_mode=$(manifest_get agents_md)
+    old_hp_set=$(manifest_get hookspath_set)
+    old_hp_prev=$(manifest_get hookspath_previous)
+
+    if [ "$legacy" = 1 ]; then
+        profile=${arg_profile:-full}
+        lang=${arg_lang:-ru}
+        if [ -z "$arg_lang" ]; then
+            say "legacy install detected: lang assumed \"ru\"; to switch run:"
+            say "  sh install.sh update $target lang=en"
+        fi
+    else
+        profile=${arg_profile:-${old_profile:-standard}}
+        lang=${arg_lang:-${old_lang:-en}}
+        if [ -n "$arg_lang" ] && [ -n "$old_lang" ] && [ "$arg_lang" != "$old_lang" ]; then
+            say "lang switched: $old_lang -> $arg_lang"
+        fi
+        if [ -n "$arg_profile" ] && [ -n "$old_profile" ] && [ "$arg_profile" != "$old_profile" ]; then
+            say "profile switched: $old_profile -> $arg_profile"
+        fi
+    fi
+
+    valid_profile "$profile" || \
+        die "unsupported profile: $profile (available: lite standard full)"
+    if [ ! -d "$KIT_SRC/docs/$lang" ]; then
+        die "unsupported lang: $lang (available: $(ls "$KIT_SRC/docs" | tr '\n' ' '))"
+    fi
+    choose_block
+}
+
+ensure_dirs() {
+    mkdir -p "$target/$NS/config" "$target/$NS/state/tmp"
+    if [ "$profile" = full ]; then
+        mkdir -p "$target/$NS/state/claims"
+    fi
+    return 0
+}
+
+# --- U-zone seeds (create-if-absent; spec_layout section 2.3) ----------------------
+seed_project() {
+    _dst="$target/$NS/PROJECT.md"
+    if [ -e "$_dst" ]; then
+        saved_u="$saved_u PROJECT.md"
+        say "  saved:   PROJECT.md"
+        return 0
+    fi
+    cp "$KIT_SRC/templates/$lang/PROJECT.md" "$_dst"
+    created_u="$created_u PROJECT.md"
+    say "  created: PROJECT.md"
+}
+
+seed_protected() {
+    _dst="$target/$NS/config/protected"
+    if [ -e "$_dst" ]; then
+        saved_u="$saved_u config/protected"
+        say "  saved:   config/protected"
+        return 0
+    fi
+    if [ "$legacy_seed" = 1 ] && [ -n "$legacy_protected" ]; then
+        {
+            printf "# Protected branches: one per line ('#' is a comment).\n"
+            printf '# Read by core/hooks/pre-push.\n'
+            for _b in $legacy_protected; do printf '%s\n' "$_b"; done
+        } > "$_dst"
+    else
+        cp "$KIT_SRC/templates/$lang/protected" "$_dst"
+    fi
+    if [ "$profile" = full ] && ! grep -qx 'claims' "$_dst" 2>/dev/null; then
+        printf 'claims\n' >> "$_dst"
+    fi
+    created_u="$created_u config/protected"
+    say "  created: config/protected"
+}
+
+seed_dev_ids() {
+    [ "$profile" = full ] || return 0
+    _dst="$target/$NS/config/dev-ids.txt"
+    if [ -e "$_dst" ]; then
+        saved_u="$saved_u config/dev-ids.txt"
+        say "  saved:   config/dev-ids.txt"
+        if [ "$legacy_seed" = 1 ] && [ -f "$target/agents/dev-ids.txt" ]; then
+            warn "config/dev-ids.txt already exists; agents/dev-ids.txt was not copied - merge them manually"
+        fi
+        return 0
+    fi
+    if [ "$legacy_seed" = 1 ] && [ -n "$legacy_registry" ]; then
+        cp "$legacy_registry" "$_dst"
+        say "  created: config/dev-ids.txt (from $legacy_registry_label)"
+        if [ "$legacy_registry_label" = "agents/dev-ids.txt" ]; then
+            warn "agents/dev-ids.txt was copied to config/dev-ids.txt; the original is left in place - remove it manually after verifying"
+        fi
+    else
+        cp "$KIT_SRC/templates/$lang/dev-ids.txt" "$_dst"
+        say "  created: config/dev-ids.txt"
+    fi
+    created_u="$created_u config/dev-ids.txt"
+}
+
+seed_device_legacy() {
+    [ "$legacy_seed" = 1 ] || return 0
+    _dst="$target/$NS/config/device"
+    if [ -e "$_dst" ]; then return 0; fi
+    [ -n "$legacy_devid" ] || [ -n "$legacy_email" ] || return 0
+    {
+        printf '# Device identity. Local file: do not commit.\n'
+        [ -n "$legacy_devid" ] && printf 'id=%s\n' "$legacy_devid"
+        [ -n "$legacy_email" ] && printf 'email=%s\n' "$legacy_email"
+    } > "$_dst"
+    created_u="$created_u config/device"
+    say "  created: config/device (from legacy git config metronome.devId/email)"
+}
+
+# --- M-zone staging and atomic swap -----------------------------------------
+backup_m_zone() {
+    _bv="$VERSION"
+    _old=$(manifest_get version)
+    [ -n "$_old" ] && _bv=$_old
+    _bf="$NS/state/tmp/backup-$_bv.tgz"
+    set --
+    for _o in metronome .gitattributes .gitignore core docs; do
+        [ -e "$target/$NS/$_o" ] && set -- "$@" "$_o"
+    done
+    [ $# -gt 0 ] || return 0
+    ( cd "$target/$NS" && tar -czf "$target/$_bf" "$@" 2>/dev/null ) || true
+}
+
+build_stage() {
+    stage="$NS/state/tmp/stage.$$"
+    _stage_abs="$target/$stage"
+    rm -rf "$_stage_abs"
+    mkdir -p "$_stage_abs/core/hooks" "$_stage_abs/core/templates" "$_stage_abs/docs/$lang"
+
+    cp "$KIT_SRC/metronome" "$_stage_abs/metronome"
+    cp "$KIT_SRC/.gitattributes" "$_stage_abs/.gitattributes"
+    cp "$KIT_SRC/.gitignore" "$_stage_abs/.gitignore"
+
+    ( cd "$KIT_SRC/hooks" && tar -cf - . ) | ( cd "$_stage_abs/core/hooks" && tar -xf - )
+    if [ "$profile" = full ]; then
+        mkdir -p "$_stage_abs/core/tools"
+        cp "$KIT_SRC/tools/claim.py" "$_stage_abs/core/tools/claim.py"
+    fi
+
+    cp "$KIT_SRC/docs/$lang/CORE.md" "$_stage_abs/core/CORE.md"
+    cp "$KIT_SRC/templates/$lang/PROJECT.md" "$_stage_abs/core/templates/PROJECT.md"
+    cp "$KIT_SRC/templates/$lang/device.sample" "$_stage_abs/core/templates/device.sample"
+    cp "$KIT_SRC/templates/$lang/protected" "$_stage_abs/core/templates/protected"
+    case "$profile" in
+        standard|full)
+            cp "$KIT_SRC/templates/$lang/task-card.md" "$_stage_abs/core/templates/task-card.md"
+            cp "$KIT_SRC/templates/$lang/verdict.md" "$_stage_abs/core/templates/verdict.md" ;;
+    esac
+    if [ "$profile" = full ]; then
+        cp "$KIT_SRC/templates/$lang/dev-ids.txt" "$_stage_abs/core/templates/dev-ids.txt"
+    fi
+
+    cp "$KIT_SRC/docs/$lang/SETUP.md" "$_stage_abs/docs/$lang/SETUP.md"
+    case "$profile" in
+        standard|full)
+            cp "$KIT_SRC/docs/$lang/METHODOLOGY.md" "$_stage_abs/docs/$lang/METHODOLOGY.md"
+            cp "$KIT_SRC/docs/$lang/ROLES.md" "$_stage_abs/docs/$lang/ROLES.md" ;;
+    esac
+    if [ "$profile" = full ]; then
+        cp "$KIT_SRC/docs/$lang/COORDINATION.md" "$_stage_abs/docs/$lang/COORDINATION.md"
+    fi
+    return 0
+}
+
+swap_m_zone() {
+    trash="$NS/state/tmp/trash.$$"
+    _trash_abs="$target/$trash"
+    rm -rf "$_trash_abs"
+    mkdir -p "$_trash_abs"
+    for _o in metronome .gitattributes .gitignore core docs; do
+        if [ -e "$target/$NS/$_o" ]; then
+            mv "$target/$NS/$_o" "$_trash_abs/$_o"
+        fi
+        mv "$target/$stage/$_o" "$target/$NS/$_o"
+    done
+
+    chmod +x "$target/$NS/metronome" 2>/dev/null || true
+    for _h in "$target/$NS/core/hooks/"*; do
+        if [ -f "$_h" ]; then chmod +x "$_h"; fi
+    done
+    return 0
+}
+
+configure_hookspath() {
+    hp_set="$old_hp_set"
+    hp_prev="$old_hp_prev"
     if in_git; then
-        cur=$(cur_hookspath)
-        if [ -z "$cur" ]; then
-            git -C "$target" config core.hooksPath "$NS/hooks"
-            hp_set="yes"; hp_prev=""
-        elif [ "$cur" = "$NS/hooks" ]; then
-            hp_set="yes"                    # уже наш, не трогаем hp_prev
+        _cur=$(cur_hookspath)
+        if [ -z "$_cur" ]; then
+            git -C "$target" config core.hooksPath "$NS/core/hooks"
+            hp_set=yes
+            hp_prev=
+        elif [ "$_cur" = "$NS/core/hooks" ]; then
+            hp_set=yes
+        elif [ "$_cur" = "$NS/hooks" ]; then
+            # Legacy layout path: migrate to the new location.
+            git -C "$target" config core.hooksPath "$NS/core/hooks"
+            hp_set=yes
         else
-            hp_set="no"; hp_prev="$cur"
-            warn "core.hooksPath уже задан ($cur) — хуки metronome НЕ активированы."
-            col=$(framework_collisions); [ -n "$col" ] && warn "обнаружены:$col"
-            warn "git не умеет объединять хуки; см. .metronome/SETUP.md (активация вручную)."
+            hp_set=no
+            hp_prev="$_cur"
+            warn "core.hooksPath is already set to $_cur - metronome hooks are NOT active"
+            _col=$(framework_collisions)
+            [ -n "$_col" ] && warn "detected competing hook managers:$_col"
         fi
     else
-        hp_set="no"; warn "это не git-репозиторий — хуки не активированы."
+        hp_set=no
+        warn "target is not a git repository - hooks are NOT active"
     fi
+    return 0
+}
 
-    # 4. Манифест.
+framework_collisions() {
+    _found=
+    [ -d "$target/.husky" ]                  && _found="$_found .husky"
+    [ -f "$target/lefthook.yml" ]            && _found="$_found lefthook.yml"
+    [ -f "$target/lefthook.yaml" ]           && _found="$_found lefthook.yaml"
+    [ -f "$target/.pre-commit-config.yaml" ] && _found="$_found .pre-commit-config.yaml"
+    [ -d "$target/.githooks" ]               && _found="$_found .githooks"
+    printf '%s' "$_found"
+}
+
+write_manifest() {
+    _tmp="$target/$NS/state/tmp/manifest.$$"
     {
         printf 'namespace=%s\n' "$NS"
         printf 'version=%s\n' "$VERSION"
+        printf 'layout=2\n'
+        printf 'profile=%s\n' "$profile"
+        printf 'lang=%s\n' "$lang"
         printf 'agents_md=%s\n' "$mode"
         printf 'hookspath_set=%s\n' "$hp_set"
         printf 'hookspath_previous=%s\n' "$hp_prev"
-    } > "$target/$MANIFEST"
-
-    say "metronome $VERSION установлен в: $target"
-    say "  .metronome/       — файлы системы"
-    if [ "$mode" = "created" ]; then
-        say "  $AGENTS          — создан (одним управляемым блоком)"
-    else
-        say "  $AGENTS          — вписан управляемый блок"
-    fi
-    if [ "$hp_set" = "yes" ]; then
-        say "  core.hooksPath   — $NS/hooks"
-    else
-        say "  core.hooksPath   — не тронут: ${hp_prev:-не задан} (хуки не активны)"
-    fi
-    say "дальше: прочитай .metronome/SETUP.md и заполни .metronome/PROJECT.md"
+    } > "$_tmp"
+    mv "$_tmp" "$target/$MANIFEST"
 }
 
-do_uninstall() {
-    mode=$(manifest_get agents_md)
-    hp_prev=$(manifest_get hookspath_previous)
+prune_legacy_paths() {
+    rm -rf "$target/$NS/hooks" "$target/$NS/tools" "$target/$NS/templates"
+    for _f in "$target/$NS/docs/"*.md; do
+        if [ -f "$_f" ]; then rm -f "$_f"; fi
+    done
+    return 0
+}
 
-    # 1. Снять блок; если файл был создан нами и опустел — удалить.
-    a="$target/$AGENTS"
-    if [ -f "$a" ]; then
-        do_block_remove "$a"
-        if [ "$mode" = "created" ] && ! grep -q '[^[:space:]]' "$a"; then
-            rm -f "$a"
-        fi
-    fi
+cleanup_tmp() {
+    if [ -n "$stage" ]; then rm -rf "$target/$stage"; fi
+    if [ -n "$trash" ]; then rm -rf "$target/$trash"; fi
+    return 0
+}
 
-    # 2. Вернуть core.hooksPath.
-    if in_git; then
-        cur=$(cur_hookspath)
-        if [ "$cur" = "$NS/hooks" ]; then
-            git -C "$target" config --unset core.hooksPath || true
-            [ -n "$hp_prev" ] && git -C "$target" config core.hooksPath "$hp_prev" || true
-        fi
-    fi
+disp() { printf '%s' "$1" | sed 's/^ *//'; }
 
-    # 3. Удалить каталог.
-    rm -rf "$target/$NS"
+report() {
+    _core_n=$(find "$target/$NS/core" -type f 2>/dev/null | wc -l | tr -d ' ')
+    _docs_n=$(find "$target/$NS/docs" -type f 2>/dev/null | wc -l | tr -d ' ')
+    _saved=$(disp "$saved_u"); [ -n "$_saved" ] || _saved='-'
+    _created=$(disp "$created_u"); [ -n "$_created" ] || _created='-'
 
-    # 4. Проверка остатков — видимое доказательство чистого снятия.
-    say "metronome удалён из: $target"
-    left=0
-    if [ -f "$target/$AGENTS" ] && grep -qF "$BEGIN_PREFIX" "$target/$AGENTS" 2>/dev/null; then
-        warn "в $AGENTS остались маркеры metronome"; left=1
-    fi
-    [ -d "$target/$NS" ] && { warn "остался каталог $NS"; left=1; }
-    if in_git && [ "$(cur_hookspath)" = "$NS/hooks" ]; then
-        warn "core.hooksPath всё ещё указывает на удалённый каталог"; left=1
-    fi
-    if [ "$left" = "0" ]; then
-        say "проверка остатков: чисто — маркеров, каталога и core.hooksPath нет."
-        say "примечание: коммиты с .metronome/ в истории не переписываются (агенты читают рабочее дерево)."
+    say "metronome $VERSION: $action (layout=2, profile=$profile, lang=$lang)"
+    say "  replaced: core/ ($_core_n files), docs/$lang/ ($_docs_n files), metronome, manifest.txt, .gitattributes, .gitignore"
+    say "  saved:    $_saved"
+    say "  created:  $_created"
+    if [ "$hp_set" = yes ]; then
+        say "  core.hooksPath: $NS/core/hooks (ours)"
     else
-        warn "проверка остатков нашла хвосты — см. выше."
+        say "  core.hooksPath: not touched: ${hp_prev:-unset} (hooks inactive)"
     fi
+    say "next: fill $NS/PROJECT.md, then run: .metronome/metronome doctor"
+}
+
+apply_layout2() {
+    check_block_pairing
+    ensure_dirs
+
+    saved_u=
+    created_u=
+    seed_project
+    seed_protected
+    seed_dev_ids
+    seed_device_legacy
+
+    backup_m_zone
+    build_stage
+    swap_m_zone
+
+    # AGENTS.md block.
+    _a="$target/$AGENTS"
+    if [ -f "$_a" ]; then
+        [ -n "$old_mode" ] && mode=$old_mode || mode=injected
+    else
+        mode=created
+        : > "$_a"
+    fi
+    do_block_write
+
+    configure_hookspath
+    write_manifest
+
+    if [ "$legacy" = 1 ] || [ "$resume" = 1 ]; then
+        prune_legacy_paths
+    fi
+    cleanup_tmp
+    report
+}
+
+migrate() {
+    read_legacy_data
+    legacy_seed=1
+    action="migrated layout 1 -> 2"
+
+    _oldver=$(manifest_get version)
+    [ -n "$_oldver" ] || _oldver=1
+    _oldver=$(printf '%s' "$_oldver" | sed 's/[^A-Za-z0-9._-]/_/g')
+    _bak="$target/$NS.bak.$_oldver"
+    if [ -e "$_bak" ]; then
+        _bak="$_bak.$(date +%Y%m%d%H%M%S)"
+    fi
+    mkdir -p "$_bak/user-data"
+    tar -C "$target" -czf "$_bak/metronome.tgz" "$NS"
+    if [ -n "$legacy_registry" ]; then
+        cp "$legacy_registry" "$_bak/user-data/dev-ids.txt"
+    fi
+
+    apply_layout2
+
+    say "migration details:"
+    if [ -n "$legacy_registry" ]; then
+        say "  transferred: $legacy_registry_label -> $NS/config/dev-ids.txt"
+    fi
+    if [ -n "$legacy_protected" ]; then
+        say "  transferred: git config metronome.protected -> $NS/config/protected"
+    fi
+    if [ -n "$legacy_devid" ] || [ -n "$legacy_email" ]; then
+        say "  transferred: git config metronome.devId/email -> $NS/config/device"
+    fi
+    if [ -f "$target/$NS/PROJECT.md" ]; then
+        say "  kept:        $NS/PROJECT.md (untouched)"
+    fi
+    say "  deleted:     $NS/hooks/, $NS/tools/, $NS/templates/, flat $NS/docs/*.md"
+    say "  backup:      $_bak"
+    say "  rollback:    rm -rf \"$NS\" && tar -xzf \"$_bak/metronome.tgz\" -C \"$target\""
+    say "  rollback:    git config core.hooksPath $NS/hooks"
+    say "  reminder:    commit the removed legacy paths in the main branch"
+}
+
+print_dry_run() {
+    say "metronome $VERSION: dry-run (no changes)"
+    say "  target:  $target"
+    if [ "$legacy" = 1 ]; then
+        say "  action:  migrate layout 1 -> 2"
+    elif [ -f "$target/$MANIFEST" ]; then
+        say "  action:  update"
+    else
+        say "  action:  install"
+    fi
+    say "  layout:  2"
+    say "  profile: $profile"
+    say "  lang:    $lang"
+    say "  would replace: metronome, .gitattributes, .gitignore, core/, docs/$lang/, manifest.txt"
+    say "  would seed (create-if-absent): PROJECT.md, config/protected$([ "$profile" = full ] && printf ', config/dev-ids.txt')"
+    say "  config/device is never seeded"
+    if [ "$legacy" = 1 ]; then
+        _oldver=$(manifest_get version)
+        [ -n "$_oldver" ] || _oldver=1
+        _oldver=$(printf '%s' "$_oldver" | sed 's/[^A-Za-z0-9._-]/_/g')
+        say "  would back up to: $NS.bak.$_oldver/"
+        say "  would prune: $NS/hooks/, $NS/tools/, $NS/templates/, flat $NS/docs/*.md"
+    fi
+    say "next: run the same command without --dry-run"
+}
+
+do_install() {
+    [ -d "$KIT_SRC" ] || die "kit directory not found next to the script ($KIT_SRC)"
+    [ -f "$KIT_SRC/metronome" ] || die "kit is incomplete: $KIT_SRC/metronome is missing"
+    ensure_repo_root
+    detect_layout
+    prepare_params
+
+    if [ "$dry_run" = 1 ]; then
+        print_dry_run
+        return 0
+    fi
+
+    if [ "$legacy" = 1 ]; then
+        migrate
+        return 0
+    fi
+
+    if [ "$resume" = 1 ]; then
+        read_legacy_data
+        legacy_seed=1
+    else
+        legacy_seed=0
+    fi
+    if [ -f "$target/$MANIFEST" ]; then
+        action=updated
+    else
+        action=installed
+    fi
+    apply_layout2
 }
 
 do_status() {
-    say "metronome — состояние: $target"
+    ensure_repo_root
+    say "metronome status: $target"
     if [ -f "$target/$MANIFEST" ]; then
-        say "  установлен: да, версия $(manifest_get version)"
+        _ver=$(manifest_get version)
+        _lay=$(manifest_get layout); _lay=${_lay:-1}
+        _prof=$(manifest_get profile); _prof=${_prof:-standard}
+        _lang=$(manifest_get lang); _lang=${_lang:-en}
+        say "  installed: yes"
+        say "  version:   ${_ver:-unknown}"
+        say "  layout:    $_lay"
+        say "  profile:   $_prof"
+        say "  lang:      $_lang"
     elif [ -d "$target/$NS" ]; then
-        say "  каталог $NS есть, но манифеста нет (установлен вручную?)"
+        say "  installed: no (found $NS without manifest.txt)"
     else
-        say "  установлен: нет"
+        say "  installed: no"
     fi
-    a="$target/$AGENTS"
-    if [ -f "$a" ] && grep -qF "$BEGIN_PREFIX" "$a" 2>/dev/null; then
-        say "  блок в $AGENTS: есть"
+
+    _a="$target/$AGENTS"
+    if [ -f "$_a" ] && grep -qF "$BEGIN_PREFIX" "$_a" 2>/dev/null; then
+        if grep -qF "$END" "$_a" 2>/dev/null; then
+            say "  block in $AGENTS: present"
+        else
+            say "  block in $AGENTS: present but UNPAIRED (missing end marker)"
+        fi
     else
-        say "  блок в $AGENTS: нет"
+        say "  block in $AGENTS: absent"
+    fi
+
+    if [ -f "$target/$MANIFEST" ]; then
+        _lang=$(manifest_get lang); _lang=${_lang:-en}
+        if [ -d "$target/$NS/docs/$_lang" ]; then
+            _sets=
+            for _d in "$target/$NS/docs/"*/; do
+                [ -d "$_d" ] || continue
+                _n=${_d%/}; _n=${_n##*/}
+                _sets="$_sets $_n"
+            done
+            _sets=$(disp "$_sets")
+            if [ "$_sets" = "$_lang" ]; then
+                say "  docs:      $NS/docs/$_lang (ok)"
+            else
+                say "  docs:      $NS/docs/$_lang expected; found: ${_sets:-none} (mismatch)"
+            fi
+        else
+            say "  docs:      $NS/docs/$_lang MISSING"
+        fi
+    fi
+
+    if in_git; then
+        _cur=$(cur_hookspath)
+        if [ -z "$_cur" ]; then
+            say "  core.hooksPath: unset - metronome hooks inactive"
+        elif [ "$_cur" = "$NS/core/hooks" ]; then
+            if [ -d "$target/$NS/core/hooks" ]; then
+                say "  core.hooksPath: $_cur (ours)"
+            else
+                say "  core.hooksPath: $_cur (ours, but the directory is missing - hooks dead)"
+            fi
+        elif [ "$_cur" = "$NS/hooks" ]; then
+            if [ -d "$target/$NS/hooks" ]; then
+                say "  core.hooksPath: $_cur (legacy ours - run update to migrate)"
+            else
+                say "  core.hooksPath: $_cur (legacy path, directory missing - hooks dead)"
+            fi
+        else
+            say "  core.hooksPath: $_cur (foreign) - metronome hooks inactive"
+        fi
+        _col=$(framework_collisions)
+        [ -n "$_col" ] && say "  competing hook managers:$_col"
+    else
+        say "  git:       no (hooks inactive)"
+    fi
+
+    _saved=
+    for _p in PROJECT.md config/dev-ids.txt config/protected config/device state; do
+        [ -e "$target/$NS/$_p" ] && _saved="$_saved $_p"
+    done
+    _saved=$(disp "$_saved")
+    say "  saved user data: ${_saved:-none}"
+}
+
+do_uninstall() {
+    ensure_repo_root
+    _mode=$(manifest_get agents_md)
+    _hp_prev=$(manifest_get hookspath_previous)
+
+    # 1. Remove the managed block (only when markers are paired).
+    _a="$target/$AGENTS"
+    if [ -f "$_a" ]; then
+        do_block_remove "$_a"
+        if [ "$_mode" = created ] && ! grep -q '[^[:space:]]' "$_a" 2>/dev/null; then
+            rm -f "$_a"
+        fi
+    fi
+
+    # 2. Restore core.hooksPath only if it is ours.
+    if in_git; then
+        _cur=$(cur_hookspath)
+        case "$_cur" in
+            "$NS/core/hooks"|"$NS/hooks")
+                git -C "$target" config --unset core.hooksPath || true
+                if [ -n "$_hp_prev" ]; then
+                    git -C "$target" config core.hooksPath "$_hp_prev"
+                fi ;;
+        esac
+    fi
+
+    # 3. Remove the M-zone; preserve U (PROJECT.md, config/) and state/.
+    rm -rf "$target/$NS/core" "$target/$NS/docs"
+    rm -f "$target/$NS/metronome" "$target/$NS/manifest.txt" \
+          "$target/$NS/.gitattributes" "$target/$NS/.gitignore"
+    rmdir "$target/$NS" 2>/dev/null || true
+
+    say "metronome removed from: $target"
+
+    # 4. Honest residual check (T5.2 / spec_layout section 9).
+    _preserved=0
+    for _p in PROJECT.md config state; do
+        if [ -e "$target/$NS/$_p" ]; then
+            say "  preserved (user-owned, remove manually if desired): $NS/$_p"
+            _preserved=1
+        fi
+    done
+
+    for _b in "$target/$NS.bak" "$target/$NS.bak."*; do
+        if [ -e "$_b" ]; then
+            _bn=${_b##*/}
+            say "  kept: $_bn (backup; remove after verifying)"
+        fi
+    done
+
+    _left=0
+    if [ -f "$target/$AGENTS" ] && grep -qF "$BEGIN_PREFIX" "$target/$AGENTS" 2>/dev/null; then
+        warn "metronome markers remain in $AGENTS"; _left=$((_left + 1))
     fi
     if in_git; then
-        cur=$(cur_hookspath)
-        if [ "$cur" = "$NS/hooks" ]; then
-            # T1.2: не рапортуем «наш», если каталога хуков фактически нет.
-            if [ -d "$target/$NS/hooks" ]; then
-                say "  core.hooksPath: $cur (наш)"
-            else
-                say "  core.hooksPath: $cur — но каталога $NS/hooks НЕТ (хуки мертвы)"
-            fi
-        elif [ -z "$cur" ]; then
-            say "  core.hooksPath: не задан — хуки metronome НЕ активны"
-        else
-            say "  core.hooksPath: $cur (чужой) — хуки metronome НЕ активны"
+        _cur=$(cur_hookspath)
+        case "$_cur" in
+            "$NS"/*) warn "core.hooksPath still points into $NS: $_cur"; _left=$((_left + 1)) ;;
+        esac
+        for _k in devId email protected noreply; do
+            _v=$(git -C "$target" config --get "metronome.$_k" 2>/dev/null || true)
+            [ -n "$_v" ] && { say "  residual: git config metronome.$_k (installer never wrote/removed it)"; _left=$((_left + 1)); }
+        done
+        if git -C "$target" show-ref --verify --quiet refs/heads/claims 2>/dev/null; then
+            say "  residual: local branch claims"; _left=$((_left + 1))
         fi
-        col=$(framework_collisions)
-        if [ -n "$col" ]; then say "  конкурирующие хуки:$col"; fi
+        if git -C "$target" show-ref --verify --quiet refs/remotes/origin/claims 2>/dev/null; then
+            say "  residual: remote-tracking branch origin/claims"; _left=$((_left + 1))
+        fi
+    fi
+    [ -d "$target/agents" ] && { say "  residual: agents/ (task cards and verdicts)"; _left=$((_left + 1)); }
+    for _shim in CLAUDE.md GEMINI.md .cursorrules; do
+        [ -e "$target/$_shim" ] && { say "  residual: shim $_shim (not managed by metronome)"; _left=$((_left + 1)); }
+    done
+
+    if [ "$_left" = 0 ]; then
+        say "  residual check: clean (no metronome traces outside preserved user data)"
     else
-        say "  git: нет"
+        say "  residual check: $_left item(s) to review - see above"
     fi
 }
 
 case "$cmd" in
-    install)   do_install ;;
-    update)    do_install; say "обновлено из kit/ до версии $VERSION" ;;
-    uninstall) do_uninstall ;;
-    status)    do_status ;;
-    *) die "неизвестная команда: $cmd (install|update|status|uninstall)" ;;
+    install|update) do_install ;;
+    status)         do_status ;;
+    uninstall)      do_uninstall ;;
 esac

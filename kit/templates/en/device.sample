@@ -1,0 +1,5 @@
+# Device identity. Local file: do not commit (ignored by .metronome/.gitignore).
+# Copy to config/device and fill in your values:
+#   cp .metronome/core/templates/device.sample .metronome/config/device
+id=
+email=

@@ -1,0 +1,188 @@
+"""CLI-*: full task cycle through the installed .metronome/metronome."""
+
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from conftest import read_text, requires_sh
+
+pytestmark = requires_sh
+
+NEXT_RE = re.compile(r"^next: .+$")
+
+
+def _ready_repo(remote, git_cmd, install, write_file, name="repo", lang=None):
+    repo = remote.clone(name)
+    extra = (f"lang={lang}",) if lang else ()
+    res = install(repo, "profile=full", *extra)
+    assert res.returncode == 0, res.stderr
+    write_file(repo, ".metronome/PROJECT.md", "# Project\n\nMY REAL SPEC\n")
+    write_file(repo, ".metronome/config/device", "id=pc-01\nemail=pc-01@example.com\n")
+    git_cmd(repo, "add", "-A")
+    commit = git_cmd(repo, "commit", "-m", "install")
+    assert commit.returncode == 0, commit.stderr
+    assert git_cmd(repo, "push", "-u", "origin", "main").returncode == 0
+    return repo
+
+
+def _assert_next(res):
+    lines = [line for line in res.stdout.splitlines() if line.strip()]
+    assert lines, "no stdout"
+    assert NEXT_RE.match(lines[-1]), f"last stdout line is not 'next: ...': {lines[-1]!r}"
+
+
+@pytest.mark.stage2
+def test_cli1_full_cycle(bare_remote, git_cmd, install, write_file, run_metronome):
+    """CLI-1 (§15, T2.1): start -> task new -> take -> heartbeat -> verdict -> merge -> release."""
+    remote = bare_remote("cli1")
+    repo = _ready_repo(remote, git_cmd, install, write_file, "a")
+
+    events = []
+
+    start = run_metronome(repo, ["start"])
+    events.append(start)
+    assert start.returncode == 0, start.stderr
+    assert "READY" in start.stdout
+    _assert_next(start)
+
+    new = run_metronome(repo, ["task", "new", "t1", "--wave", "w1", "--zone", "tests/"])
+    events.append(new)
+    assert new.returncode == 0, new.stderr
+    assert "CREATED agents/w1/tasks/t1.md" in new.stdout
+    _assert_next(new)
+
+    git_cmd(repo, "add", "-A")
+    git_cmd(repo, "commit", "-m", "task card")
+    git_cmd(repo, "push", "origin", "main")
+
+    take = run_metronome(repo, ["task", "take", "t1"])
+    events.append(take)
+    assert take.returncode == 0, take.stderr
+    assert "CLAIMED t1 by pc-01" in take.stdout
+    _assert_next(take)
+
+    assert git_cmd(repo, "checkout", "-B", "agent/pc-01/t1", "origin/main").returncode == 0
+    write_file(repo, "tests/impl.txt", "work\n")
+    git_cmd(repo, "add", "tests/impl.txt")
+    git_cmd(repo, "commit", "-m", "work")
+    assert git_cmd(repo, "push", "-u", "origin", "agent/pc-01/t1").returncode == 0
+
+    heartbeat = run_metronome(repo, ["task", "heartbeat", "t1", "--progress", "half"])
+    events.append(heartbeat)
+    assert heartbeat.returncode == 0, heartbeat.stderr
+    assert "HEARTBEAT t1" in heartbeat.stdout
+    _assert_next(heartbeat)
+
+    head = git_cmd(repo, "rev-parse", "HEAD").stdout.strip()
+    verdict = run_metronome(repo, ["verdict", "new", "t1", "--sha", head])
+    events.append(verdict)
+    assert verdict.returncode == 0, verdict.stderr
+    assert "CREATED agents/w1/verdicts/t1.md" in verdict.stdout
+    _assert_next(verdict)
+
+    verdict_path = repo / "agents/w1/verdicts/t1.md"
+    text = read_text(verdict_path).replace("**APPROVE** | **REJECT**", "**APPROVE**")
+    verdict_path.write_text(text, encoding="utf-8", newline="\n")
+    git_cmd(repo, "add", "agents/w1/verdicts/t1.md")
+    git_cmd(repo, "commit", "-m", "verdict")
+    git_cmd(repo, "push", "origin", "agent/pc-01/t1")
+
+    merge = run_metronome(repo, ["merge", "t1", "--base", "main"])
+    events.append(merge)
+    assert merge.returncode == 0, merge.stderr
+    assert "MERGED t1 -> main" in merge.stdout
+    _assert_next(merge)
+
+    release = run_metronome(repo, ["task", "release", "t1"])
+    events.append(release)
+    assert release.returncode == 0, release.stderr
+    assert "RELEASED t1" in release.stdout
+    _assert_next(release)
+
+    for res in events:
+        _assert_next(res)
+
+
+@pytest.mark.stage2
+def test_cli2_idempotent_commands(bare_remote, git_cmd, install, write_file, run_metronome):
+    """CLI-2 (§15, T2.1): repeated start/status/new/take do not duplicate state."""
+    remote = bare_remote("cli2")
+    repo = _ready_repo(remote, git_cmd, install, write_file, "a")
+
+    for _ in range(2):
+        res = run_metronome(repo, ["start"])
+        assert res.returncode == 0, res.stderr
+    for _ in range(2):
+        res = run_metronome(repo, ["status"])
+        assert res.returncode == 0, res.stderr
+
+    for _ in range(2):
+        res = run_metronome(repo, ["task", "new", "t1", "--wave", "w1", "--zone", "tests/"])
+        assert res.returncode == 0, res.stderr
+    assert len(list((repo / "agents/w1/tasks").glob("t1.md"))) == 1
+
+    for _ in range(2):
+        res = run_metronome(repo, ["task", "take", "t1"])
+        assert res.returncode == 0, res.stderr
+        assert "CLAIMED t1" in res.stdout
+    listing = run_metronome(repo, ["task", "list"])
+    assert listing.returncode == 0, listing.stderr
+    assert listing.stdout.count("- t1 ") == 1
+
+
+@pytest.mark.stage2
+def test_cli3_state_json(bare_remote, git_cmd, install, write_file, run_metronome):
+    """CLI-3 (§15, T2.2): state.json is valid and current after each operation."""
+    remote = bare_remote("cli3")
+    repo = _ready_repo(remote, git_cmd, install, write_file, "a")
+    state_path = repo / ".metronome/state/state.json"
+
+    checks = [
+        (["start"], "start"),
+        (["task", "new", "t1", "--wave", "w1", "--zone", "tests/"], "task new"),
+        (["task", "take", "t1"], "task take"),
+    ]
+    for args, _label in checks:
+        res = run_metronome(repo, args)
+        assert res.returncode == 0, res.stderr
+        assert state_path.is_file(), "state.json must exist after a writing command"
+        data = json.loads(read_text(state_path))
+        for key in ("schema", "updated_at", "updated_by", "install", "device", "hooks",
+                    "checks", "result", "warnings", "claims", "events"):
+            assert key in data, f"state.json missing {key}"
+        assert isinstance(data["install"], dict)
+        for key in ("version", "profile", "lang", "layout"):
+            assert key in data["install"]
+        assert isinstance(data["events"], list)
+    assert any(event.get("token") == "CLAIMED" for event in data["events"])
+
+
+@pytest.mark.stage3
+def test_cli4_contract_is_language_independent(bare_remote, git_cmd, install, write_file,
+                                               run_metronome):
+    """CLI-4 (§14, spec_i18n §8.11): rc and machine tokens are identical for en and ru."""
+    def cycle(lang, name):
+        repo = _ready_repo(remote, git_cmd, install, write_file, name, lang=lang)
+        results = []
+        sequence = [
+            ["task", "new", "t1", "--wave", "w1", "--zone", "tests/"],
+            ["task", "take", "t1"],
+            ["task", "heartbeat", "t1", "--progress", "p"],
+            ["task", "release", "t1"],
+            ["status"],
+        ]
+        for args in sequence:
+            res = run_metronome(repo, args)
+            token = res.stdout.split()[0] if res.stdout.split() else ""
+            results.append((res.returncode, token))
+            _assert_next(res)
+        return results
+
+    remote = bare_remote("cli4")
+    en = cycle("en", "en")
+    ru = cycle("ru", "ru")
+    assert en == ru, (en, ru)
+    assert [rc for rc, _ in en] == [0, 0, 0, 0, 0]

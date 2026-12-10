@@ -1,0 +1,12 @@
+# Device identifier (dev-id) registry.
+#
+# One id - one device. Uniqueness is mandatory: two devices with the same
+# dev-id silently "co-own" a lease (the registry treats them as one owner).
+#
+# Add your id here BEFORE the first work, then on the device:
+#   git config metronome.devId <id>
+#   git config metronome.email <you@example.com>   # optional (noreply otherwise)
+#
+# id        description
+# pc-01     laptop - primary work
+# pc-02     home PC

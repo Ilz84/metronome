@@ -1,72 +1,14 @@
-<!-- УПРАВЛЯЕМЫЙ БЛОК metronome. Не редактируй внутри маркеров вручную:
-     правь файлы в .metronome/, затем выполни `sh install.sh update`. -->
+<!-- metronome managed block. Do not edit by hand; update the core via the installed CLI or kit. -->
 
-# AGENTS.md — рабочее ядро агента
+# AGENTS.md - agent router
 
-Читается первым и всегда: маршрутизация + жёсткие правила. Специфика проекта —
-`.metronome/PROJECT.md`; прочитай его сразу после этого файла.
+**First hop:** run `.metronome/metronome start` and follow its output. It prints the
+current state and the next command (`next:`); read docs only as it points you.
 
-## 0. Проект
+- If `.metronome/metronome start` returns `NOT_READY`, run `.metronome/metronome doctor`,
+  clear the blockers, and do not start work until `READY`.
 
-Назначение, инварианты, команды, врата приёмки — всё в `.metronome/PROJECT.md`.
-
-## 1. Старт сессии
-
-- Первый раз на этом устройстве — `.metronome/docs/<lang>/SETUP.md`.
-- Свой dev-id: `git config metronome.devId` (см. `.metronome/config/dev-ids.txt`).
-- База зелёная: команда проверки из `.metronome/PROJECT.md`.
-- Если работаешь не один — возьми задачу в реестре (§3): двое одну не берут.
-- Читай только «бандл» своей задачи (§3), а не весь репозиторий.
-
-## 2. Жёсткие правила (must)
-
-- **Среда** — команды только из `.metronome/PROJECT.md` (запуск, тесты, линт).
-- **После каждой записи файла** — парс/смоук: инструмент `write` иногда портит файлы.
-- **Границы неприкосновенны**: пути — только внутри проекта; shell — по белому списку.
-- **Пользовательские строки** — на языке аудитории проекта, без жаргона и стектрейсов.
-- **Приватность**: содержимое приватного репозитория не уходит во внешние API/поиск/LLM
-  без разрешения владельца.
-- **Один писатель на зону.** Горячие файлы (CHANGELOG, бэклог — список в PROJECT.md)
-  правит только Оркестратор; запись в CHANGELOG готовишь в своей ветке, вливает он.
-- **Одно правило — одно место.** Меняешь процесс — обнови документ, не плоди копии.
-- **Новых рантайм-зависимостей нет** без решения владельца.
-- **Никогда**: `force-push`; удаление защищённых веток; теги/GitHub Releases без
-  одобрения владельца; коммит секретов/личных конфигов.
-
-## 3. Протокол задачи (параллельная работа с разных устройств)
-
-1. **Карточка первой:** `agents/<wave>/tasks/<task-id>.md`. Её кладёт в основную
-   ветку Оркестратор **до** взятия. В карточке — зона записи, врата, зависимости.
-2. **Ветка:** `agent/<dev-id>/<task-id>-<topic>` от основной ветки.
-3. **Взятие задачи** (атомарно, ровно один победитель): канон — CLI
-   `metronome task take <task-id>`; процедура и хелпер — `.metronome/docs/<lang>/COORDINATION.md`,
-   backend — `.metronome/core/tools/claim.py`. Признак «занято» — push отклонён.
-4. **Читай только бандл**, перечисленный в карточке.
-5. **Пока работаешь** — регулярно фиксируй heartbeat/чекпоинт и пушь свою ветку.
-6. **Готово:** врата (PROJECT.md) → **вердикт APPROVE другой роли** → squash-merge →
-   release → удали ветку задачи.
-7. **Зависшую** (истёкшую аренду) задачу перехватывают по COORDINATION.md.
-
-## 4. Врата приёмки
-
-Конкретные команды и ожидаемый результат — в `.metronome/PROJECT.md`. После push —
-зелёный CI до следующего merge. **Числа не хардкодь** (если проверок ровно N —
-N синхронизируется во всех местах одним коммитом). Врата упали → чини в этой же
-задаче, не более 3 итераций, затем эскалация.
-
-## 5. Ревью и аккаунт
-
-- Ревью делает **другая роль**, не автор. Вердикт —
-  `agents/<wave>/verdicts/<task-id>.md`: SHA проверенного коммита + команды врат +
-  коды возврата.
-- **Один аккаунт:** GitHub-approve недоступен (автор не одобрит свой PR). Приёмка =
-  зелёные врата + вердикт. PR опционален.
-- **Атрибуция:** ветка `agent/<dev-id>/…` + трейлер `Co-Authored-By` (ставит хук).
-- Инвариант: основная ветка всегда зелёная. Хук `.metronome/core/hooks/pre-push` защищает
-  **историю** (force-push, удаление веток); запрет прямых пушей в основную — правило.
-- Несколько аккаунтов → обычные PR-review и защита веток на GitHub.
-
-## 6. Куда смотреть
-
-`.metronome/docs/<lang>/{COORDINATION,ROLES,METHODOLOGY,SETUP}.md`, `.metronome/PROJECT.md`,
-`.metronome/core/templates/*`.
+- Hard rules: `.metronome/core/CORE.md`
+- Project specifics (commands, gates, hot files): `.metronome/PROJECT.md`
+- Never: `force-push`; delete protected branches; commit secrets or personal config;
+  edit hot files unless you are the Orchestrator.

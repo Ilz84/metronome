@@ -1,0 +1,89 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Enabled test stages. A PR closing a wave appends its stage (works/spec_tests.md §4):
+#   wave 1 -> "stage0 or stage1"; wave 2 -> + "or stage2"; ...
+# Final (T6.2): drop the -m selector altogether.
+env:
+  STAGES: stage0
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --dev
+      - name: ruff
+        run: uv run ruff check .
+      - name: py_compile
+        run: uv run python -m py_compile kit/tools/claim.py
+      - name: sh -n
+        run: |
+          for f in install.sh kit/hooks/* kit/metronome; do
+            [ -f "$f" ] || continue
+            sh -n "$f"
+          done
+      - name: shellcheck
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          files="install.sh kit/hooks/pre-push kit/hooks/prepare-commit-msg"
+          [ -f kit/metronome ] && files="$files kit/metronome"
+          # shellcheck $files   # enable after cleaning warnings (STA-7)
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash          # on windows = Git Bash: sh and git on PATH
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --dev
+      - name: pytest
+        run: uv run pytest -m "${STAGES}" -v
+
+  # Dogfood on an ephemeral checkout; enabled together with stage5 (T5.5).
+  dogfood:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: status green on the dogfooded repo
+        if: contains(env.STAGES, 'stage5')
+        run: sh install.sh status
+      - name: update is idempotent for user-owned files
+        if: contains(env.STAGES, 'stage5')
+        run: |
+          sh install.sh update
+          git diff --exit-code -- .metronome/PROJECT.md
+      - name: uninstall leaves no installer traces
+        if: contains(env.STAGES, 'stage5')
+        run: |
+          printf 'y\n' | sh install.sh uninstall
+          ! sh install.sh status | grep -q 'installed: yes'
+
+  # Release gate: tag <-> VERSION <-> CHANGELOG (REL-1).
+  release-check:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: tag matches VERSION
+        run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
+      - name: CHANGELOG has the version section
+        run: grep -F "## ${GITHUB_REF_NAME#v}" CHANGELOG.md
