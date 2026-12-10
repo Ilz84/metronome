@@ -131,7 +131,7 @@ do_install() {
         say "  $uo — сохранён (user-owned, не перезаписан из kit/)"
     done
     rm -rf "$preserve_dir"
-    chmod +x "$target/$NS/hooks/pre-push" "$target/$NS/hooks/prepare-commit-msg" 2>/dev/null || true
+    chmod +x "$target/$NS/metronome" "$target/$NS/hooks/pre-push" "$target/$NS/hooks/prepare-commit-msg" 2>/dev/null || true
 
     # 2. AGENTS.md: создать или вписать блок.
     a="$target/$AGENTS"
