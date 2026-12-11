@@ -46,9 +46,14 @@ def test_sta2_py_compile(workspace_root, run_cmd):
 @pytest.mark.stage0
 def test_sta3_ruff(workspace_root, run_cmd):
     """STA-3 (§13/Ф4): `ruff check .` mirror of CI."""
-    if importlib.util.find_spec("ruff") is None:
-        pytest.skip("ruff is not installed in this environment (uv sync --dev provides it)")
-    res = run_cmd([sys.executable, "-m", "ruff", "check", "."], cwd=workspace_root)
+    if importlib.util.find_spec("ruff") is not None:
+        cmd = [sys.executable, "-m", "ruff", "check", "."]
+    elif shutil.which("ruff"):
+        # Termux ships ruff as a standalone package, not as a Python module.
+        cmd = [shutil.which("ruff"), "check", "."]
+    else:
+        pytest.skip("ruff is not installed in this environment (uv sync --dev or pkg install ruff)")
+    res = run_cmd(cmd, cwd=workspace_root)
     assert res.returncode == 0, res.stdout + res.stderr
 
 
