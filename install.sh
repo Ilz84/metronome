@@ -797,7 +797,7 @@ do_uninstall() {
     # 1. Remove the managed block (only when markers are paired).
     _a="$target/$AGENTS"
     if [ -f "$_a" ]; then
-        do_block_remove "$_a"
+        do_block_remove
         if [ "$_mode" = created ] && ! grep -q '[^[:space:]]' "$_a" 2>/dev/null; then
             rm -f "$_a"
         fi

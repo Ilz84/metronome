@@ -37,6 +37,12 @@ now_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 # Sanitize a value to the state.json-safe charset [A-Za-z0-9.:_@+/-].
 san() { printf '%s' "${1:-}" | sed 's/[^A-Za-z0-9.:_@+\/-]//g'; }
 
+# Escape a value for a sed s/// REPLACEMENT: the delimiter (|), backslash, and
+# the special & (whole match). Template values that are user/config input and not
+# ids - write zone, reviewer role, branch - must be escaped, or '&' silently
+# corrupts the rendered card/verdict and '|' aborts sed (breaking the next: line).
+sed_esc() { printf '%s' "${1:-}" | sed 's/[\\&|]/\\&/g'; }
+
 # --- grammar ----------------------------------------------------------------
 valid_id() {
     [ -n "$1" ] || return 1
@@ -541,7 +547,11 @@ cmd_start() {
             [ -f "$_f" ] && { _has_card=$_f; break; }
         done
         if [ -n "$_has_card" ]; then
-            next "pick a task card in agents/<wave>/tasks/, then run: metronome task take <task-id>"
+            if [ "$profile" = full ]; then
+                next "pick a task card in agents/<wave>/tasks/, then run: metronome task take <task-id>"
+            else
+                next "pick a task card in agents/<wave>/tasks/ and work its write zone (registry needs profile=full)"
+            fi
         elif [ "$profile" = lite ]; then
             next "read .metronome/docs/$lang/SETUP.md, fill .metronome/PROJECT.md, then start work"
         else
@@ -687,11 +697,14 @@ cmd_status() {
 
     if [ -f "$mroot/state/state.json" ]; then
         say "metronome status (as of ${st_updated_at:-unknown}, updated_by ${st_updated_by:-unknown})"
-        _iv=$st_inst_version; [ -n "$_iv" ] || _iv=$version
-        _ip=$st_inst_profile; [ -n "$_ip" ] || _ip=$profile
-        _il=$st_inst_lang; [ -n "$_il" ] || _il=$lang
-        _ily=$st_inst_layout; [ -n "$_ily" ] || _ily=$layout_num
-        say "install: v$_iv profile=$_ip lang=$_il layout=$_ily"
+        # The manifest is the installed truth; state.json's snapshot can lag a
+        # plain `install.sh update` (the cache is refreshed by CLI commands only).
+        _iv=$version; _ip=$profile; _il=$lang; _ily=$layout_num
+        _drift=
+        if [ -n "$st_inst_version" ] && [ "$st_inst_version" != "$version" ]; then
+            _drift=" (state cache: v$st_inst_version; run: metronome doctor)"
+        fi
+        say "install: v$_iv profile=$_ip lang=$_il layout=$_ily$_drift"
         if [ "$st_hooks_active" = true ]; then _ha=active; else _ha=inactive; fi
         say "hooks: $_ha"
         say "device: ${st_device_id:-unknown}"
@@ -777,7 +790,11 @@ cmd_board() {
     if [ "$_board_t" -eq 0 ]; then
         next "create a task card: metronome task new <task-id> --wave <wave> --zone <paths>"
     elif [ "$_board_o" -gt 0 ]; then
-        next "take an open task: metronome task take <task-id>"
+        if [ "$profile" = full ]; then
+            next "take an open task: metronome task take <task-id>"
+        else
+            next "pick an open task card and work its write zone (registry needs profile=full)"
+        fi
     else
         next "merge a reviewed task: metronome merge <task-id>"
     fi
@@ -788,9 +805,10 @@ cmd_board() {
 template_sub() {
     # $1 = template path, $2 = output path; substitutions via env vars tid/wave/zone
     _tpl="$1"; _out="$2"
+    _zone_esc=$(sed_esc "$zone")
     sed -e "s/<task-id>/$tid/g" \
         -e "s/<wave>/$wave/g" \
-        -e "s|\(<…>\)  \(<!--\)|$zone  \2|" \
+        -e "s|\(<…>\)  \(<!--\)|$_zone_esc  \2|" \
         "$_tpl" > "$_out"
 }
 
@@ -1135,13 +1153,16 @@ cmd_verdict_new() {
     mkdir -p "$root/agents/$wave/verdicts"
     _tbr="$branch"
     [ -n "$_tbr" ] || _tbr="agent/$dev_id/$tid"
+    _tbr_esc=$(sed_esc "$_tbr")
+    _role_esc=$(sed_esc "$role")
+    _dev_esc=$(sed_esc "$dev_id")
     # Branch substitution MUST run before the generic <task-id> rewrite: the
     # template placeholder is 'agent/<dev-id>/<task-id>-<topic>', so replacing
     # <task-id> first would break this pattern (the phantom-branch bug).
-    sed -e "s|agent/<dev-id>/<task-id>-<topic>|$_tbr|g" \
-        -e "s/<task-id>/$tid/g" \
-        -e "s/:\*\* <…>/:** $role $dev_id/" \
-        -e "s/<40hex>/$sha/g" \
+    sed -e "s|agent/<dev-id>/<task-id>-<topic>|$_tbr_esc|g" \
+        -e "s|<task-id>|$tid|g" \
+        -e "s|:\*\* <…>|:** $_role_esc $_dev_esc|" \
+        -e "s|<40hex>|$sha|g" \
         "$tpl" > "$root/$out"
     event_add "verdict new" "$tid" 0 CREATED
     state_write

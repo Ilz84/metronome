@@ -1,5 +1,5 @@
 #!/bin/sh
-# .metronome/hooks/pre-push - protect history of protected branches.
+# .metronome/core/hooks/pre-push - protect history of protected branches.
 #
 # Blocks: force-push into a protected branch and deletion of a protected branch.
 # Does NOT block: a normal (fast-forward) push to a main branch - that is a RULE,

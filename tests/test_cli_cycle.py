@@ -280,3 +280,72 @@ def test_cli4_contract_is_language_independent(bare_remote, git_cmd, install, wr
     ru = cycle("ru", "ru")
     assert en == ru, (en, ru)
     assert [rc for rc, _ in en] == [0, 0, 0, 0, 0]
+
+
+@pytest.mark.stage2
+def test_cli7_zone_special_chars_are_literal(target_repo, install, run_metronome):
+    """CLI-7 (§6.4): --zone with '&' or '|' renders literally, never corrupting sed."""
+    repo = target_repo("cli7")
+    install(repo)
+
+    res = run_metronome(repo, ["task", "new", "t1", "--wave", "w1", "--zone", "src/a&b"])
+    assert res.returncode == 0, res.stderr
+    _assert_next(res)
+    card1 = read_text(repo / "agents/w1/tasks/t1.md")
+    assert "src/a&b" in card1
+
+    res2 = run_metronome(repo, ["task", "new", "t2", "--wave", "w1", "--zone", "src/x|src/y"])
+    assert res2.returncode == 0, res2.stderr
+    _assert_next(res2)
+    card2 = read_text(repo / "agents/w1/tasks/t2.md")
+    assert "src/x|src/y" in card2
+
+
+@pytest.mark.stage2
+def test_cli8_verdict_role_special_chars_are_literal(bare_remote, git_cmd, install, write_file,
+                                                      run_metronome):
+    """CLI-8 (§6.9): --role with '&' renders literally, not the sed whole-match."""
+    remote = bare_remote("cli8")
+    repo = _ready_repo(remote, git_cmd, install, write_file, "a")
+
+    res = run_metronome(repo, ["task", "new", "t1", "--wave", "w1", "--zone", "tests/"])
+    assert res.returncode == 0, res.stderr
+    git_cmd(repo, "add", "-A")
+    git_cmd(repo, "commit", "-m", "task card")
+    assert git_cmd(repo, "push", "origin", "main").returncode == 0
+    assert git_cmd(repo, "checkout", "-B", "agent/pc-01/t1", "origin/main").returncode == 0
+
+    res = run_metronome(repo, ["verdict", "new", "t1", "--role", "Q&A"])
+    assert res.returncode == 0, res.stderr
+    _assert_next(res)
+    verdict = read_text(repo / "agents/w1/verdicts/t1.md")
+    assert "Q&A" in verdict
+
+
+@pytest.mark.stage2
+def test_cli9_status_prefers_manifest_version(target_repo, install, run_metronome, write_file,
+                                              workspace_root):
+    """CLI-9 (§6.3): status reports the manifest version, not the stale state.json one."""
+    repo = target_repo("cli9")
+    install(repo)
+
+    res = run_metronome(repo, ["task", "new", "t1", "--wave", "w1", "--zone", "tests/"])
+    assert res.returncode == 0, res.stderr
+
+    state_path = repo / ".metronome/state/state.json"
+    assert state_path.is_file(), "a writing command must create state.json"
+    data = json.loads(read_text(state_path))
+    data["install"]["version"] = "9.9.9"
+    write_file(repo, ".metronome/state/state.json", json.dumps(data))
+
+    res = run_metronome(repo, ["status"])
+    assert res.returncode == 0, res.stderr
+    real = read_text(workspace_root / "VERSION").strip()
+    assert f"v{real}" in res.stdout
+    # The manifest is the installed truth: the install line must carry it, not the
+    # stale snapshot. The stale value legitimately surfaces only in the drift note
+    # ("(state cache: v9.9.9; run: metronome doctor)"), so it is not asserted absent.
+    install_line = next(
+        line for line in res.stdout.splitlines() if line.startswith("install:")
+    )
+    assert install_line.startswith(f"install: v{real} ")

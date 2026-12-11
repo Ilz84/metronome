@@ -1,5 +1,5 @@
 #!/bin/sh
-# .metronome/hooks/prepare-commit-msg - Co-Authored-By trailer per device.
+# .metronome/core/hooks/prepare-commit-msg - Co-Authored-By trailer per device.
 #
 # Email source order:
 #   1. <repo-root>/.metronome/config/device (`email=...`, '#' starts a comment)
