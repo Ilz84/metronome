@@ -369,7 +369,7 @@ git push git@github.com:Ilz84/metronome.git main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-11, проход «точный merge», изменения не закоммичены):**
+**Последняя проверка (2026-12-11, проход «точный merge», коммит `8d84f9d`, запушен):**
 `pytest` (default `-n auto`, кэп 4) — 101 passed, 2 skipped (90.93 с; предыдущий
 прогон 92.07 с; скипы: opt-in T4.2 и shellcheck). Focused: `CLI-5/10/11` +
 `test_board.py` — 11 passed (28.60 с). `ruff check .` — ok; `git diff --check` — rc 0;
