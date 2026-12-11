@@ -260,6 +260,16 @@
   прогон на 8 ядрах: 335 с → ~86–88 с, те же 100 passed / 2 skipped. `STA-6`
   фиксирует наличие xdist в dev-группе.
 
+**Закрыто в проходе «точный merge» (2026-12-11):**
+
+- ✅ **Ложный `ALREADY_MERGED`.** Проверка требует точного префикса
+  `merge(<tid>):` (или конца subject), поэтому `re-merge(t1): ...` не считается
+  влитой задачей. Доказательство — `CLI-11`.
+- ✅ **Единый разбор решения.** `verdict_decision_lines`/`verdict_decision_line`
+  используют и `board`, и `merge`; дублирование регекса убрано. Разбор якорный:
+  `**REJECT**` остаётся rejected, даже если в пояснении есть `APPROVE`;
+  незаполненный шаблон — pending. `CLI-5`, `CLI-10`, `BRD-5` проходят.
+
 **Осталось:**
 
 1. **Опционально / осознанно отклонить.** T4.2 verdict hook — отклонить
@@ -317,13 +327,15 @@
   JSON кладёт действие в поле `next`; при rc != 0 JSON не гарантирован — сначала
   проверяйте rc. Человеческая разбивка: `verdicts: A approved, R rejected, P pending`.
 - Повторный `merge` теперь отвечает `ALREADY_MERGED` и вне `agent/*` (без
-  `--branch`); проверка идёт до требования ветки. Это закрывает прежнюю оговорку.
+  `--branch`); проверка идёт до требования ветки и сопоставляет точный префикс
+  `merge(<tid>):`, поэтому `re-merge(t1)` не срабатывает. Это закрывает прежнюю
+  оговорку.
   Следствие: если вердикт уже влитой задачи позже переписать в REJECT, повторный
   `merge` всё равно ответит `ALREADY_MERGED` (записи нет, но и пересмотра нет).
-- `ALREADY_MERGED` по-прежнему ищет subject `merge(<tid>)`; subject вида
-  `re-merge(t1)` даст ложное срабатывание (не новый дефект, но кандидат в follow-up).
-- Регекс строки решения дублируется в `verdict_decision` и `cmd_merge`; при смене
-  формата шаблона править в двух местах (кандидат на общий helper).
+- Разбор решения якорный: строка `**APPROVE** |` (REJECT удалён, разделитель
+  остался) считается approved; APPROVE-вердикт, цитирующий bold `**REJECT**` в
+  прозе, уходит в pending и безопасно останавливает merge с текстом «not filled».
+  Осознанные края, не дефект.
 - `release-check` запускается на push тега, но вместе с ним GitHub гоняет полный
   matrix `test` (ubuntu+windows) — рост CI-минут; осознанная цена честных врат.
 
@@ -357,14 +369,16 @@ git push git@github.com:Ilz84/metronome.git main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-11, проход «ускорение e2e», коммит `cda2d5c`, запушен):**
-`pytest` (default `-n auto`, кэп 4) — 100 passed, 2 skipped (86.36 с; скипы: opt-in
-T4.2 и shellcheck). Два предыдущих прогона с кэпом — 87.56 и 85.49 с. `-n0
-tests/test_static.py` — 8 passed, 1 skipped. `ruff check .` — ok; `git diff --check` — rc 0.
-в общем прогоне (STA-3). `doctor` — READY (`v0.2.2 profile=full lang=ru`).
-`board` — `demo/t1 [approved]`, `verdicts: 1 approved, 0 rejected, 0 pending`;
-`board --json` парсится как JSON (волны, счётчики, claims, next). Кириллицы в
-`kit/**/en` нет. Коммит `43e76d6`, `origin/main` синхронизирован.
+**Последняя проверка (2026-12-11, проход «точный merge», изменения не закоммичены):**
+`pytest` (default `-n auto`, кэп 4) — 101 passed, 2 skipped (90.93 с; предыдущий
+прогон 92.07 с; скипы: opt-in T4.2 и shellcheck). Focused: `CLI-5/10/11` +
+`test_board.py` — 11 passed (28.60 с). `ruff check .` — ok; `git diff --check` — rc 0;
+`sh -n`/`dash -n` `install.sh` и `kit/metronome` — ok; `py_compile
+kit/tools/claim.py` — ok; `tests/parity.py --root .` — ok. `doctor` — READY
+(`v0.2.2 profile=full lang=ru`); dogfood `.metronome/metronome` синхронен с
+`kit/metronome` (`cmp`). Реальный `board` — `demo/t1 [approved]`,
+`verdicts: 1 approved, 0 rejected, 0 pending`. Кириллицы в `kit/**/en` нет.
+Oracle gate: PASS (B1 — REJECT-строка с прозой APPROVE — закрыт, CLI-5).
 
 ## 7. Ограничения работы
 

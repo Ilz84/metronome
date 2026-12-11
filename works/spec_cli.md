@@ -411,8 +411,9 @@ next: команда install.
   3. SHA из вердикта == HEAD ветки задачи → иначе rc 1, next: `push the reviewed branch or re-run verdict new`;
   4. (full) если запись в реестре есть и владелец не я → rc 2 HELD; если записи
      нет — warn (в standard реестра нет вовсе);
-  5. уже слито? grep маркера `merge(<task-id>)` в истории базы → токен
-     `ALREADY_MERGED`, rc 0.
+  5. уже слито? точный префикс subject `merge(<task-id>):` (или конец subject)
+     в истории базы → токен `ALREADY_MERGED`, rc 0; подстрока `re-merge(<task-id>)`
+     не считается.
 - **Механика:** `fetch` базы; `checkout <base>`; `merge --squash <task-branch>`;
   конфликт → rc 1, next: `resolve conflicts, commit, push manually`; коммит с
   сообщением `merge(<task-id>): <task-branch> @<sha8> (verdict: agents/<wave>/verdicts/<task-id>.md)`
@@ -667,7 +668,8 @@ backend'а. Замена backend'а (форк kit, T3.6) не меняет ни 
 5. `merge` без вердикта → 1; с `REJECT` → 1; SHA в вердикте ≠ HEAD ветки → 1.
 6. Профиль: `task take` на standard → 4 + подсказка смены профиля.
 7. `next:` — ровно одна строка, последняя на stdout, при **каждом** rc
-   (включая отказы).
+   (включая отказы); исключение — `board --json` на rc 0 (чистый JSON,
+   действие в поле `next`).
 8. rc-словарь: CLI не возвращает значений вне {0,1,2,3,4,64}.
 9. `state.json`: фиксированная форма (все ключи), атомарная запись, выживание
    при отсутствии (пересоздание).

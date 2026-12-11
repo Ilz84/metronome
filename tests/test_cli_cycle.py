@@ -121,7 +121,7 @@ def test_cli1_full_cycle(bare_remote, git_cmd, install, write_file, run_metronom
 
 @pytest.mark.stage2
 def test_cli5_merge_rejects_reject(bare_remote, git_cmd, install, write_file, run_metronome):
-    """CLI-5: merge refuses a REJECT verdict and never reports MERGED."""
+    """CLI-5: merge refuses a REJECT verdict (even if prose says APPROVE) and never reports MERGED."""
     remote = bare_remote("cli5")
     repo = _ready_repo(remote, git_cmd, install, write_file, "a")
 
@@ -148,7 +148,8 @@ def test_cli5_merge_rejects_reject(bare_remote, git_cmd, install, write_file, ru
     assert verdict.returncode == 0, verdict.stderr
 
     verdict_path = repo / "agents/w1/verdicts/t1.md"
-    text = read_text(verdict_path).replace("**APPROVE** | **REJECT**", "**REJECT** - not ready")
+    text = read_text(verdict_path).replace(
+        "**APPROVE** | **REJECT**", "**REJECT** - flip to APPROVE after fixes")
     verdict_path.write_text(text, encoding="utf-8", newline="\n")
     git_cmd(repo, "add", "agents/w1/verdicts/t1.md")
     git_cmd(repo, "commit", "-m", "verdict")
@@ -191,6 +192,47 @@ def test_cli10_merge_refuses_unfilled_verdict(bare_remote, git_cmd, install, wri
     assert "not filled" in merge.stdout
     assert "MERGED" not in merge.stdout
     assert "merge(t1)" not in git_cmd(repo, "log", "--format=%s", "main").stdout
+
+
+@pytest.mark.stage2
+def test_cli11_merge_ignores_similar_subject(bare_remote, git_cmd, install, write_file,
+                                             run_metronome):
+    """CLI-11: an unrelated ``re-merge(t1)`` subject is not ALREADY_MERGED."""
+    remote = bare_remote("cli11")
+    repo = _ready_repo(remote, git_cmd, install, write_file, "a")
+
+    assert run_metronome(repo, ["task", "new", "t1", "--wave", "w1",
+                                "--zone", "tests/"]).returncode == 0
+    git_cmd(repo, "add", "-A")
+    git_cmd(repo, "commit", "-m", "task card")
+    git_cmd(repo, "push", "origin", "main")
+
+    # This subject contains "merge(t1)" but is not the generated merge commit.
+    write_file(repo, "tests/not-a-merge.txt", "unrelated\n")
+    git_cmd(repo, "add", "tests/not-a-merge.txt")
+    git_cmd(repo, "commit", "-m", "re-merge(t1): unrelated history")
+    git_cmd(repo, "push", "origin", "main")
+
+    assert run_metronome(repo, ["task", "take", "t1"]).returncode == 0
+    assert git_cmd(repo, "checkout", "-B", "agent/pc-01/t1", "origin/main").returncode == 0
+    write_file(repo, "tests/impl.txt", "work\n")
+    git_cmd(repo, "add", "tests/impl.txt")
+    git_cmd(repo, "commit", "-m", "work")
+    assert git_cmd(repo, "push", "-u", "origin", "agent/pc-01/t1").returncode == 0
+
+    head = git_cmd(repo, "rev-parse", "HEAD").stdout.strip()
+    assert run_metronome(repo, ["verdict", "new", "t1", "--sha", head]).returncode == 0
+    verdict_path = repo / "agents/w1/verdicts/t1.md"
+    text = read_text(verdict_path).replace("**APPROVE** | **REJECT**", "**APPROVE** - ok")
+    verdict_path.write_text(text, encoding="utf-8", newline="\n")
+    git_cmd(repo, "add", "agents/w1/verdicts/t1.md")
+    git_cmd(repo, "commit", "-m", "verdict")
+    git_cmd(repo, "push", "origin", "agent/pc-01/t1")
+
+    merge = run_metronome(repo, ["merge", "t1", "--base", "main"])
+    assert merge.returncode == 0, merge.stderr
+    assert "MERGED t1 -> main" in merge.stdout
+    assert "ALREADY_MERGED" not in merge.stdout
 
 
 @pytest.mark.stage2

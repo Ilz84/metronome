@@ -743,14 +743,23 @@ claim_owner_for() { # task-id -> mine | <owner> | empty (from the cached claims)
     printf '%s' "$_o"
 }
 
-verdict_decision() { # verdict path -> approved | rejected | pending
-    _dec=$(grep -E '^\*\*(APPROVE|REJECT)\*\*' "$1" 2>/dev/null | sed -n '1p')
-    case "$_dec" in
-        *"|"*)     printf 'pending' ;;   # unfilled template: **APPROVE** | **REJECT**
-        *APPROVE*) printf 'approved' ;;
-        *REJECT*)  printf 'rejected' ;;
-        *)         printf 'pending' ;;
+verdict_decision_lines() { # verdict path -> all decision lines
+    grep -E '^\*\*(APPROVE|REJECT)\*\*' "$1" 2>/dev/null || true
+}
+
+verdict_decision_line() { # one decision line -> approved | rejected | pending
+    case "$1" in
+        "**REJECT**"*) printf 'rejected' ;;
+        # unfilled template: **APPROVE** | **REJECT** (any separator)
+        "**APPROVE**"*"**REJECT**"*) printf 'pending' ;;
+        "**APPROVE**"*) printf 'approved' ;;
+        *) printf 'pending' ;;
     esac
+}
+
+verdict_decision() { # verdict path -> approved | rejected | pending
+    _dec=$(verdict_decision_lines "$1" | sed -n '1p')
+    verdict_decision_line "$_dec"
 }
 
 board_scan() { # sets _board_w/_board_t/_board_v/_board_a/_board_r/_board_o
@@ -1341,7 +1350,13 @@ cmd_merge() {
 
     # Already merged? Checked before branch resolution: after a successful merge
     # HEAD sits on base, outside agent/*, and must still answer ALREADY_MERGED.
-    if git log --format=%s "$base" 2>/dev/null | grep -qF "merge($tid)"; then
+    # Match the generated subject prefix exactly; a substring check would treat
+    # an unrelated "re-merge(t1)" commit as an already-landed task.
+    if git log --format=%s "$base" 2>/dev/null \
+            | awk -v s="merge($tid)" '
+                substr($0, 1, length(s)) == s &&
+                (length($0) == length(s) || substr($0, length(s) + 1, 1) == ":") { found = 1 }
+                END { exit !found }'; then
         if [ -z "$dry" ]; then
             event_add "merge" "$tid" 0 ALREADY_MERGED
             state_write
@@ -1376,19 +1391,17 @@ cmd_merge() {
         merge_abort "verdict for '$tid' not found (agents/<wave>/verdicts/$tid.md)" \
             "metronome verdict new $tid"
     fi
-    _decision=$(grep -E '^\*\*(APPROVE|REJECT)\*\*' "$root/$vfile" 2>/dev/null | sed -n '1p')
-    _n_decisions=$(grep -cE '^\*\*(APPROVE|REJECT)\*\*' "$root/$vfile" 2>/dev/null || true)
-    [ -n "$_n_decisions" ] || _n_decisions=0
+    _dec_lines=$(verdict_decision_lines "$root/$vfile")
+    _decision=$(printf '%s\n' "$_dec_lines" | sed -n '1p')
+    _n_decisions=$(printf '%s\n' "$_dec_lines" | awk 'NF { n++ } END { print n + 0 }')
     if [ "$_n_decisions" -ne 1 ]; then
         merge_abort "verdict must contain exactly one decision line (found $_n_decisions)" \
             "fix the verdict decision line, then re-run: metronome verdict new $tid"
     fi
-    case "$_decision" in
-        *"|"*) merge_abort "verdict decision is not filled (APPROVE or REJECT)" \
+    case "$(verdict_decision_line "$_decision")" in
+        pending) merge_abort "verdict decision is not filled (APPROVE or REJECT)" \
             "fill the decision line, then re-run: metronome verdict new $tid" ;;
-    esac
-    case "$_decision" in
-        *REJECT*) merge_abort "verdict decision is REJECT" \
+        rejected) merge_abort "verdict decision is REJECT" \
             "resolve the review findings, then re-run: metronome verdict new $tid" ;;
     esac
     vsha=$(grep -oE '[0-9a-f]{40}' "$root/$vfile" 2>/dev/null | sed -n 1p || true)
