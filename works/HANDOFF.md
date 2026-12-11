@@ -242,13 +242,15 @@ git push git@github.com:Ilz84/metronome.git main
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-11, релиз `v0.2.1`):** `pytest` — 91 passed,
-2 skipped (424.40 с; скипы: opt-in T4.2, shellcheck); `parity.py` — ok;
-`sh -n`/`dash -n`/`py_compile` — rc 0; `ruff` — All checks passed.
+**Последняя проверка (2026-12-11, релиз `v0.2.2`):** `pytest` — 93 passed,
+2 skipped (498.98 с; скипы: opt-in T4.2, shellcheck); единственный предтеговый
+«сбой» — `REL-1` на ещё висящем теге `v0.2.1` (ожидаемо; VERSION уже `0.2.2`).
+После коммита и тега `v0.2.2` `REL-1`/`REL-2`/dogfood проходят (4 passed).
+`parity.py` — ok; `sh -n`/`dash -n`/`py_compile` — rc 0; `ruff` — All checks passed.
 `doctor` — NOT_READY на этом хосте: нет `.metronome/config/device` (per-device,
 намеренно не коммитится) и нет `python3` в PATH (реестр — предупреждение). Это
 честное состояние холодного клона, а не дефект. Кириллицы в `kit/**/en` нет.
-Полный прогон ~7 мин (session-scoped кэш установки; §4).
+Полный прогон ~8 мин (session-scoped кэш установки; §4).
 
 ## 7. Ограничения работы
 
