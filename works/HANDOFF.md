@@ -235,20 +235,24 @@
 ## 6. Гейты и команды
 
 ```sh
-# тесты
-.venv/bin/pytest -q
+# окружение (один раз; на Windows/Git Bash venv создаётся сам через uv)
+uv sync --dev                 # либо просто `uv run …` создаст .venv
+
+# тесты — путь к venv зависит от ОС (этот хост — Windows/Git Bash):
+.venv/Scripts/pytest.exe -q   # Windows / Git Bash
+# .venv/bin/pytest -q         # POSIX
 # паритет en/ru
-.venv/bin/python tests/parity.py --root .
+.venv/Scripts/python.exe tests/parity.py --root .   # (на POSIX: .venv/bin/python)
 # синтаксис
 sh -n install.sh && dash -n install.sh && sh -n kit/metronome
-python3 -m py_compile kit/tools/claim.py
+.venv/Scripts/python.exe -m py_compile kit/tools/claim.py   # (на POSIX: python3)
 # dogfood
 .metronome/metronome doctor
 .metronome/metronome status
 # синхронизация dogfood после правок kit/
 sh install.sh update .
 # shellcheck (opt-in)
-METRONOME_SHELLCHECK=1 .venv/bin/pytest -q tests/test_static.py::test_sta7_shellcheck
+METRONOME_SHELLCHECK=1 .venv/Scripts/pytest.exe -q tests/test_static.py::test_sta7_shellcheck
 # push (remote origin = https://github.com/Ilz84/metronome)
 git push origin main
 ```
