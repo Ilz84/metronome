@@ -165,7 +165,7 @@
   claim `mine`+branch) и `test_board_rejects_unknown_flag` (BRD-8). Human-вывод
   не менялся.
 
-Проход «человеческий агрегат решений» (2026-12-11):
+Проход «человеческий агрегат решений» (2026-12-11, коммит `43e76d6`, запушен):
 
 - `board` и `start` при наличии вердиктов печатают
   `verdicts: A approved, R rejected, P pending`; пустая доска лишней строки не
@@ -341,14 +341,14 @@ git push git@github.com:Ilz84/metronome.git main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-11, коммит `b0cfa68`, запушен):**
-`pytest` — 100 passed, 2 skipped (322.82 с; скипы: opt-in T4.2 и shellcheck).
+**Последняя проверка (2026-12-11, коммит `43e76d6`, запушен):**
+`pytest` — 100 passed, 2 skipped (335.00 с; скипы: opt-in T4.2 и shellcheck).
 `parity.py` — ok; `sh -n`/`dash -n` (install.sh + kit/metronome) — rc 0;
 `py_compile kit/tools/claim.py` — rc 0; `git diff --check` — rc 0; `ruff` — проходит
 в общем прогоне (STA-3). `doctor` — READY (`v0.2.2 profile=full lang=ru`).
-`board` — `demo/t1 [approved]`; `board --json` парсится как JSON (волны, счётчики,
-claims, next). Кириллицы в `kit/**/en` нет. Коммит `b0cfa68`, `origin/main`
-синхронизирован.
+`board` — `demo/t1 [approved]`, `verdicts: 1 approved, 0 rejected, 0 pending`;
+`board --json` парсится как JSON (волны, счётчики, claims, next). Кириллицы в
+`kit/**/en` нет. Коммит `43e76d6`, `origin/main` синхронизирован.
 
 ## 7. Ограничения работы
 
