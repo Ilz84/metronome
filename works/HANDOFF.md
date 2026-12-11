@@ -394,7 +394,7 @@ git push git@github.com:Ilz84/metronome.git main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-11, проход «A2A contract», docs-only):**
+**Последняя проверка (2026-12-11, проход «A2A contract», docs-only, коммит `74e8c5d`, запушен):**
 `pytest` (default `-n auto`, кэп 4) — 101 passed, 2 skipped (135.31 с; скипы:
 opt-in T4.2 и shellcheck). `tests/parity.py --root .` — ok; `git diff --check` —
 rc 0; `doctor` — READY (`v0.2.2 profile=full lang=ru`). `kit/` и `.metronome/`
