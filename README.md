@@ -78,7 +78,7 @@ metronome/                 # этот репозиторий (распростр
   AGENTS-BLOCK.ru.md       # управляемый блок для AGENTS.md (ru)
   VERSION
   kit/                     # копируется в .metronome/ целевого проекта (layout 2)
-    metronome              # CLI: start | doctor | status | task | verdict | merge | lang | upgrade
+    metronome              # CLI: start | doctor | status | board | task | verdict | merge | lang | upgrade
     .gitattributes         # core/hooks/** + core/tools/** + metronome: text eol=lf
     .gitignore             # /config/device, /state/
     hooks/{pre-push,prepare-commit-msg}   # -> core/hooks/
@@ -144,6 +144,9 @@ sh install.sh uninstall [target]
 `claims`. Команды `task take/heartbeat/release/list` работают только в `full`;
 в `standard`/`lite` координация — карточки и непересекающиеся зоны записи. Набор
 установленных документов зависит от профиля — ядро объясняет это в `CORE.md`.
+
+`metronome board` даёт read-only обзор волны — задачи, вердикты, claims — без сети:
+удобно выбрать следующее действие.
 
 ## Снятие
 

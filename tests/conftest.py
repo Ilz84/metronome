@@ -171,10 +171,97 @@ def run_sh(run_cmd):
     return run
 
 
+# ---------------------------------------------------------------------------
+# Fresh-install template cache (speed only; no behaviour change).
+#
+# `sh install.sh install .` is deterministic and costs ~2s of Windows process
+# spawns. Tests that merely need *a valid fresh install* (no legacy state, no
+# user-owned AGENTS.md/`.metronome`, no foreign core.hooksPath) can reuse a
+# session-cached tree instead of shelling out again. Anything else - updates,
+# legacy migration, marker refusal, foreign hooks, unknown args - runs the real
+# installer untouched.
+_PROFILE_VALUES = ("lite", "standard", "full")
+_LANG_VALUES = ("en", "ru")
+
+
+def _template_key(repo: Path, extra) -> str | None:
+    """A cache key iff a pure fresh install is provably replayable, else None."""
+    for token in extra:
+        if token.startswith("profile="):
+            if token.split("=", 1)[1] not in _PROFILE_VALUES:
+                return None
+        elif token.startswith("lang="):
+            if token.split("=", 1)[1] not in _LANG_VALUES:
+                return None
+        else:
+            return None
+    # The installer would merge with these; never replay over user-owned state.
+    for rel in (".metronome", ".metronome.bak", "AGENTS.md", ".gitattributes", ".gitignore"):
+        if (repo / rel).exists():
+            return None
+    cfg = repo / ".git" / "config"
+    if cfg.is_file():
+        text = cfg.read_text(encoding="utf-8", errors="replace").lower()
+        if "metronome" in text or "hookspath" in text:
+            return None
+    return "|".join(sorted(extra)) or "default"
+
+
+class _CachedInstall:
+    """Minimal stand-in for ``subprocess.CompletedProcess`` from a real install."""
+
+    def __init__(self, stdout: str, stderr: str):
+        self.stdout = stdout
+        self.stderr = stderr
+        self.returncode = 0
+        self.args = None
+
+
+def _template_env():
+    env = os.environ.copy()
+    env.update(
+        {
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+    )
+    return env
+
+
+@pytest.fixture(scope="session")
+def _install_templates(tmp_path_factory):
+    """Session cache of pristine installed trees, one per (profile, lang) combo."""
+    return {"root": tmp_path_factory.mktemp("install-templates"), "cache": {}}
+
+
 @pytest.fixture
-def install(run_sh, install_sh):
+def install(run_sh, install_sh, git_cmd, _install_templates):
     def run(repo: Path, *extra, timeout=60):
-        return run_sh(install_sh, ["install", ".", *extra], cwd=repo, timeout=timeout)
+        key = _template_key(repo, extra)
+        if key is None:
+            return run_sh(install_sh, ["install", ".", *extra], cwd=repo, timeout=timeout)
+
+        cache = _install_templates["cache"]
+        if key not in cache:
+            tmpl = _install_templates["root"] / key.replace("|", "_").replace("=", "-")
+            tmpl.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=str(tmpl),
+                           check=True, env=_template_env())
+            built = run_sh(install_sh, ["install", ".", *extra], cwd=tmpl, timeout=timeout)
+            assert built.returncode == 0, built.stderr
+            hooks = subprocess.run(
+                ["git", "-C", str(tmpl), "config", "--get", "core.hooksPath"],
+                capture_output=True, text=True, env=_template_env(),
+            ).stdout.strip()
+            assert hooks, "template install did not configure core.hooksPath"
+            cache[key] = {"path": tmpl, "stdout": built.stdout,
+                          "stderr": built.stderr, "hooks": hooks}
+        template = cache[key]
+        shutil.copytree(template["path"], repo, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns(".git"))
+        git_cmd(repo, "config", "core.hooksPath", template["hooks"])
+        return _CachedInstall(template["stdout"], template["stderr"])
 
     return run
 

@@ -528,6 +528,10 @@ cmd_start() {
     say "metronome v$version profile=$profile lang=$lang"
     say "device: $dev_id | hooks: active | claims: $_n_mine mine, $_n_other other (cached)"
     say "READY"
+    board_scan
+    if [ "$_board_t" -gt 0 ]; then
+        say "board: $_board_w wave(s), $_board_t task(s), $_board_v verdict(s), $_board_o open"
+    fi
     if [ "$_n_mine" -gt 0 ]; then
         _t=$(printf '%s\n' "$st_claims_mine" | awk -F'|' 'NF { print $1; exit }')
         next "resume $_t: metronome task heartbeat $_t"
@@ -706,6 +710,76 @@ cmd_status() {
         say "device: unknown"
         say "checks: unknown"
         next "metronome doctor"
+    fi
+    exit 0
+}
+
+# --- board (§6.13) ----------------------------------------------------------
+claim_owner_for() { # task-id -> mine | <owner> | empty (from the cached claims)
+    _o=$(printf '%s\n' "$st_claims_mine" | awk -F'|' -v t="$1" 'NF && $1 == t { print "mine"; exit }')
+    if [ -z "$_o" ]; then
+        _o=$(printf '%s\n' "$st_claims_others" | awk -F'|' -v t="$1" 'NF && $1 == t { print $2; exit }')
+    fi
+    printf '%s' "$_o"
+}
+
+board_scan() { # sets _board_w/_board_t/_board_v/_board_o from agents/**/*.md + cached claims
+    _board_w=0; _board_t=0; _board_v=0; _board_o=0
+    for _wd in "$root"/agents/*/; do
+        [ -d "$_wd" ] || continue
+        _bany=0
+        for _tf in "$_wd"tasks/*.md; do
+            [ -f "$_tf" ] || continue
+            _bany=1; _board_t=$((_board_t + 1))
+            _tid=${_tf##*/}; _tid=${_tid%.md}
+            if [ -f "$_wd"verdicts/"$_tid".md ]; then
+                _board_v=$((_board_v + 1)); continue
+            fi
+            if [ -z "$(claim_owner_for "$_tid")" ]; then _board_o=$((_board_o + 1)); fi
+        done
+        [ "$_bany" -eq 1 ] && _board_w=$((_board_w + 1))
+    done
+}
+
+cmd_board() {
+    guard_git; guard_install; guard_layout; load_manifest
+    state_reset; state_load; load_device
+    board_scan
+    say "metronome board (v$version, profile=$profile)"
+    for _wd in "$root"/agents/*/; do
+        [ -d "$_wd" ] || continue
+        _wave=${_wd%/}; _wave=${_wave##*/}
+        for _tf in "$_wd"tasks/*.md; do
+            [ -f "$_tf" ] || continue
+            _tid=${_tf##*/}; _tid=${_tid%.md}
+            if [ -f "$_wd"verdicts/"$_tid".md ]; then
+                _st=reviewed
+            else
+                _own=$(claim_owner_for "$_tid")
+                if [ -z "$_own" ]; then _st=open
+                elif [ "$_own" = mine ]; then _st=claimed
+                else _st="claimed:$_own"
+                fi
+            fi
+            say "  $_wave/$_tid  [$_st]"
+        done
+    done
+    [ "$_board_t" -eq 0 ] && say "  (no task cards)"
+    say "summary: $_board_w wave(s), $_board_t task(s), $_board_v verdict(s), $_board_o open"
+    if [ "$profile" = full ]; then
+        _nm=$(claim_count "$st_claims_mine"); _no=$(claim_count "$st_claims_others")
+        if [ -n "$st_claims_fetched" ]; then
+            say "claims: mine=$_nm other=$_no (fetched $st_claims_fetched)"
+        else
+            say "claims: mine=$_nm other=$_no (run: metronome task list)"
+        fi
+    fi
+    if [ "$_board_t" -eq 0 ]; then
+        next "create a task card: metronome task new <task-id> --wave <wave> --zone <paths>"
+    elif [ "$_board_o" -gt 0 ]; then
+        next "take an open task: metronome task take <task-id>"
+    else
+        next "merge a reviewed task: metronome merge <task-id>"
     fi
     exit 0
 }
@@ -1336,6 +1410,7 @@ Commands:
   start                          session entry: state + next step
   doctor                         full readiness diagnosis (gate)
   status                         installation snapshot (no network)
+  board                          wave board: tasks, verdicts, cached claims
   task new <task-id> --wave <wave> --zone <zone>
                                  create a task card (standard+)
   task take <task-id> [--ttl <s>] [--branch <name>]
@@ -1389,6 +1464,7 @@ case "$_cmd" in
     start)      cmd_start ;;
     doctor)     cmd_doctor ;;
     status)     cmd_status ;;
+    board)      cmd_board ;;
     task)
         [ $# -ge 1 ] || usage_error "task: missing action (new|take|heartbeat|release|list)"
         _act=$1; shift
