@@ -150,7 +150,7 @@
 - Dogfood синхронизирован (`sh install.sh update .`); реальный `board` теперь видит
   demo-вердикт как `[approved]`.
 
-Проход «машинный дашборд» (2026-12-11, без коммита):
+Проход «машинный дашборд» (2026-12-11, коммит `b0cfa68`, запушен):
 
 - `metronome board --json` — read-only снимок: `version`/`profile`/`lang`, волны и
   задачи (`approved`/`rejected`/`pending`/`claimed`/`open`, owner+branch claim'а),
@@ -325,14 +325,14 @@ git push git@github.com:Ilz84/metronome.git main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-11, рабочее дерево поверх `8ddda97`, без коммита):**
+**Последняя проверка (2026-12-11, коммит `b0cfa68`, запушен):**
 `pytest` — 100 passed, 2 skipped (322.82 с; скипы: opt-in T4.2 и shellcheck).
 `parity.py` — ok; `sh -n`/`dash -n` (install.sh + kit/metronome) — rc 0;
 `py_compile kit/tools/claim.py` — rc 0; `git diff --check` — rc 0; `ruff` — проходит
 в общем прогоне (STA-3). `doctor` — READY (`v0.2.2 profile=full lang=ru`).
 `board` — `demo/t1 [approved]`; `board --json` парсится как JSON (волны, счётчики,
-claims, next). Кириллицы в `kit/**/en` нет. Изменения не закоммичены — ждут явной
-просьбы владельца.
+claims, next). Кириллицы в `kit/**/en` нет. Коммит `b0cfa68`, `origin/main`
+синхронизирован.
 
 ## 7. Ограничения работы
 
