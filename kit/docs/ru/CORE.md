@@ -75,5 +75,6 @@
 - `.metronome/docs/<lang>/{METHODOLOGY,ROLES}.md` — процесс (`standard`/`full`).
 - `.metronome/docs/<lang>/COORDINATION.md` — реестр и сериализация merge (`full`).
 - `.metronome/core/templates/{task-card,verdict}.md` — шаблоны процесса (`standard`/`full`).
-- `metronome board` — read-only доска волны (задачи/вердикты/claims); выбери следующее действие.
-  `metronome board --json` — тот же снимок чистым JSON для дашбордов/скриптов.
+- `metronome board` — read-only доска волны (задачи/вердикты/claims) с разбивкой
+  approved/rejected/pending; выбери следующее действие.
+  `metronome board --json` — тот же снимок чистым JSON (rc 0) для дашбордов/скриптов.

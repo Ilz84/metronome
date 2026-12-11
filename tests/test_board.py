@@ -50,6 +50,7 @@ def test_board_lists_open_tasks(target_repo, install, run_metronome):
     assert "w1/t2" in out
     assert out.count("[open]") == 2
     assert "2 open" in out
+    assert "verdicts:" not in out
 
 
 @pytest.mark.stage2
@@ -73,6 +74,7 @@ def test_board_marks_reviewed(target_repo, install, run_metronome, write_file, g
     assert "w1/t1" in out
     assert "[reviewed]" in out
     assert "1 verdict(s)" in out
+    assert "verdicts: 0 approved, 0 rejected, 1 pending" in out
     assert "0 open" in out
 
 
@@ -120,6 +122,7 @@ def test_board_marks_verdict_decisions(target_repo, install, run_metronome, writ
     assert "w1/t2  [rejected]" in out
     assert "[reviewed]" not in out
     assert "2 verdict(s)" in out
+    assert "verdicts: 1 approved, 1 rejected, 0 pending" in out
     assert "0 open" in out
     next_lines = [ln for ln in out.splitlines() if ln.startswith("next:")]
     assert next_lines and "merge" in next_lines[-1]
@@ -136,12 +139,17 @@ def test_start_includes_board_line(target_repo, install, run_metronome, write_fi
     assert new.returncode == 0, new.stderr
     assert git_cmd(repo, "config", "core.hooksPath", ".metronome/core/hooks").returncode == 0
     write_file(repo, ".metronome/PROJECT.md", "# Project\n\nMY REAL SPEC\n")
+    assert git_cmd(repo, "add", "-A").returncode == 0
+    assert git_cmd(repo, "commit", "-m", "card").returncode == 0
+    verdict = run_metronome(repo, ["verdict", "new", "t1", "--role", "oracle"])
+    assert verdict.returncode == 0, verdict.stderr
 
     start = run_metronome(repo, ["start"])
     assert start.returncode == 0, start.stderr
     board_lines = [ln for ln in start.stdout.splitlines() if ln.startswith("board:")]
     assert board_lines, start.stdout
     assert "task(s)" in board_lines[0]
+    assert "verdicts: 0 approved, 0 rejected, 1 pending" in start.stdout
 
 
 def _json_board(repo, run_metronome):

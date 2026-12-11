@@ -3,9 +3,9 @@
 #
 # Thin POSIX sh wrapper around core/tools/claim.py: it encodes paths and order,
 # not coordination algorithms. Output is always en/ASCII; human-facing calls end
-# with a final `next: ...` line on stdout. `board --json` is pure JSON and puts
-# the action in its "next" field instead. Requires only git + POSIX sh + stdlib
-# python.
+# with a final `next: ...` line on stdout. `board --json` is pure JSON on success
+# and puts the action in its "next" field instead; on errors check rc first.
+# Requires only git + POSIX sh + stdlib python.
 set -eu
 
 SELF_NS=.metronome
@@ -543,6 +543,7 @@ cmd_start() {
     board_scan
     if [ "$_board_t" -gt 0 ]; then
         say "board: $_board_w wave(s), $_board_t task(s), $_board_v verdict(s), $_board_o open"
+        board_verdicts
     fi
     if [ "$_n_mine" -gt 0 ]; then
         _t=$(printf '%s\n' "$st_claims_mine" | awk -F'|' 'NF { print $1; exit }')
@@ -775,6 +776,12 @@ board_scan() { # sets _board_w/_board_t/_board_v/_board_a/_board_r/_board_o
     done
 }
 
+board_verdicts() { # human breakdown; silent when no verdict exists
+    [ "$_board_v" -gt 0 ] || return 0
+    _pending=$((_board_v - _board_a - _board_r))
+    say "verdicts: $_board_a approved, $_board_r rejected, $_pending pending"
+}
+
 board_next() { # sets _board_next; human and --json share one decision
     if [ "$_board_t" -eq 0 ]; then
         _board_next="create a task card: metronome task new <task-id> --wave <wave> --zone <paths>"
@@ -892,6 +899,7 @@ cmd_board() {
     done
     [ "$_board_t" -eq 0 ] && say "  (no task cards)"
     say "summary: $_board_w wave(s), $_board_t task(s), $_board_v verdict(s), $_board_o open"
+    board_verdicts
     if [ "$profile" = full ]; then
         _nm=$(claim_count "$st_claims_mine"); _no=$(claim_count "$st_claims_others")
         if [ -n "$st_claims_fetched" ]; then
@@ -1542,7 +1550,7 @@ Commands:
   doctor                         full readiness diagnosis (gate)
   status                         installation snapshot (no network)
   board [--json]                 wave board: tasks, verdicts, cached claims
-                                 (--json: pure machine-readable dashboard)
+                                 (--json: pure JSON on rc 0 for scripts)
   task new <task-id> --wave <wave> --zone <zone>
                                  create a task card (standard+)
   task take <task-id> [--ttl <s>] [--branch <name>]
