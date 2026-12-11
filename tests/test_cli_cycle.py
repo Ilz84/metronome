@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 
 import pytest
 
@@ -25,6 +26,12 @@ def _ready_repo(remote, git_cmd, install, write_file, name="repo", lang=None):
     commit = git_cmd(repo, "commit", "-m", "install")
     assert commit.returncode == 0, commit.stderr
     assert git_cmd(repo, "push", "-u", "origin", "main").returncode == 0
+    return repo
+
+
+def _second_device(remote, write_file, dev_id="termux-02"):
+    repo = remote.clone(dev_id)
+    write_file(repo, ".metronome/config/device", f"id={dev_id}\nemail={dev_id}@example.com\n")
     return repo
 
 
@@ -349,3 +356,142 @@ def test_cli9_status_prefers_manifest_version(target_repo, install, run_metronom
         line for line in res.stdout.splitlines() if line.startswith("install:")
     )
     assert install_line.startswith(f"install: v{real} ")
+
+
+@pytest.mark.stage2
+def test_md1_claim_race_single_winner(bare_remote, git_cmd, install, write_file, run_metronome):
+    """MD-1: two devices race for one task at the CLI; exactly one wins."""
+    remote = bare_remote("md1")
+    a = _ready_repo(remote, git_cmd, install, write_file, "pc-01")
+    b = _second_device(remote, write_file)
+
+    tid = "t1"
+    assert run_metronome(a, ["task", "new", tid, "--wave", "w1",
+                             "--zone", "tests/"]).returncode == 0
+    git_cmd(a, "add", f"agents/w1/tasks/{tid}.md")
+    git_cmd(a, "commit", "-m", f"card {tid}")
+    assert git_cmd(a, "push", "origin", "main").returncode == 0
+    assert git_cmd(b, "fetch", "origin").returncode == 0
+    assert git_cmd(b, "merge", "--ff-only", "origin/main").returncode == 0
+
+    ta = run_metronome(a, ["task", "take", tid])
+    assert ta.returncode == 0, ta.stderr
+    assert "CLAIMED t1 by pc-01" in ta.stdout
+    _assert_next(ta)
+
+    tb = run_metronome(b, ["task", "take", tid])
+    assert tb.returncode == 2, (tb.returncode, tb.stdout, tb.stderr)
+    assert "HELD_BY_OTHER t1 pc-01" in tb.stdout
+    _assert_next(tb)
+
+    lst = run_metronome(b, ["task", "list"])
+    assert lst.returncode == 0, lst.stderr
+    assert "owner=pc-01" in lst.stdout
+
+    bd = run_metronome(b, ["board"])
+    assert bd.returncode == 0, bd.stderr
+    assert "claimed:pc-01" in bd.stdout
+
+
+@pytest.mark.stage2
+def test_md2_takeover_expired_lease(bare_remote, git_cmd, install, write_file, run_metronome):
+    """MD-2: a second device takes over an expired lease at the CLI."""
+    remote = bare_remote("md2")
+    a = _ready_repo(remote, git_cmd, install, write_file, "pc-01")
+    b = _second_device(remote, write_file)
+
+    tid = "t2"
+    assert run_metronome(a, ["task", "new", tid, "--wave", "w1",
+                             "--zone", "tests/"]).returncode == 0
+    git_cmd(a, "add", f"agents/w1/tasks/{tid}.md")
+    git_cmd(a, "commit", "-m", f"card {tid}")
+    assert git_cmd(a, "push", "origin", "main").returncode == 0
+    assert git_cmd(b, "fetch", "origin").returncode == 0
+    assert git_cmd(b, "merge", "--ff-only", "origin/main").returncode == 0
+
+    assert run_metronome(a, ["task", "take", tid, "--ttl", "1"]).returncode == 0
+    time.sleep(2)
+
+    tb = run_metronome(b, ["task", "take", tid])
+    assert tb.returncode == 0, tb.stderr
+    assert "TAKEN_OVER t2 from pc-01" in tb.stdout
+    assert "RESUME" in tb.stdout or "checkpoint" in tb.stdout
+    _assert_next(tb)
+
+
+@pytest.mark.stage2
+def test_md3_two_device_merges_serialize(bare_remote, git_cmd, install, write_file,
+                                         run_metronome):
+    """MD-3: merges from two devices serialize on main; both land once."""
+    remote = bare_remote("md3")
+    a = _ready_repo(remote, git_cmd, install, write_file, "pc-01")
+    b = _second_device(remote, write_file)
+
+    # --- device a merges t1 ---
+    tid = "t1"
+    assert run_metronome(a, ["task", "new", tid, "--wave", "w1",
+                             "--zone", "tests/"]).returncode == 0
+    git_cmd(a, "add", f"agents/w1/tasks/{tid}.md")
+    git_cmd(a, "commit", "-m", f"card {tid}")
+    assert git_cmd(a, "push", "origin", "main").returncode == 0
+    assert git_cmd(b, "fetch", "origin").returncode == 0
+    assert git_cmd(b, "merge", "--ff-only", "origin/main").returncode == 0
+
+    assert run_metronome(a, ["task", "take", tid]).returncode == 0
+    assert git_cmd(a, "checkout", "-B", "agent/pc-01/t1", "origin/main").returncode == 0
+    write_file(a, "tests/impl1.txt", "work1\n")
+    git_cmd(a, "add", "tests/impl1.txt")
+    git_cmd(a, "commit", "-m", "work1")
+    assert git_cmd(a, "push", "-u", "origin", "agent/pc-01/t1").returncode == 0
+
+    head = git_cmd(a, "rev-parse", "HEAD").stdout.strip()
+    assert run_metronome(a, ["verdict", "new", "t1", "--sha", head]).returncode == 0
+    verdict_path = a / "agents/w1/verdicts/t1.md"
+    text = read_text(verdict_path).replace("**APPROVE** | **REJECT**", "**APPROVE**")
+    verdict_path.write_text(text, encoding="utf-8", newline="\n")
+    git_cmd(a, "add", "agents/w1/verdicts/t1.md")
+    git_cmd(a, "commit", "-m", "verdict")
+    git_cmd(a, "push", "origin", "agent/pc-01/t1")
+
+    merge = run_metronome(a, ["merge", "t1", "--base", "main"])
+    assert merge.returncode == 0, merge.stderr
+    assert "MERGED t1 -> main" in merge.stdout
+
+    again = run_metronome(a, ["merge", "t1", "--base", "main",
+                              "--branch", "agent/pc-01/t1"])
+    assert again.returncode == 0, again.stderr
+    assert "ALREADY_MERGED" in again.stdout
+
+    # --- device b (stale) merges t2 ---
+    assert git_cmd(b, "fetch", "origin").returncode == 0
+    assert git_cmd(b, "checkout", "-B", "main", "origin/main").returncode == 0
+    tid2 = "t2"
+    assert run_metronome(b, ["task", "new", tid2, "--wave", "w1",
+                             "--zone", "tests/"]).returncode == 0
+    git_cmd(b, "add", f"agents/w1/tasks/{tid2}.md")
+    git_cmd(b, "commit", "-m", f"card {tid2}")
+    assert git_cmd(b, "push", "origin", "main").returncode == 0
+
+    assert run_metronome(b, ["task", "take", tid2]).returncode == 0
+    assert git_cmd(b, "checkout", "-B", "agent/termux-02/t2",
+                   "origin/main").returncode == 0
+    write_file(b, "tests/impl2.txt", "work2\n")
+    git_cmd(b, "add", "tests/impl2.txt")
+    git_cmd(b, "commit", "-m", "work2")
+    assert git_cmd(b, "push", "-u", "origin", "agent/termux-02/t2").returncode == 0
+
+    head2 = git_cmd(b, "rev-parse", "HEAD").stdout.strip()
+    assert run_metronome(b, ["verdict", "new", "t2", "--sha", head2]).returncode == 0
+    verdict_path2 = b / "agents/w1/verdicts/t2.md"
+    text2 = read_text(verdict_path2).replace("**APPROVE** | **REJECT**", "**APPROVE**")
+    verdict_path2.write_text(text2, encoding="utf-8", newline="\n")
+    git_cmd(b, "add", "agents/w1/verdicts/t2.md")
+    git_cmd(b, "commit", "-m", "verdict")
+    git_cmd(b, "push", "origin", "agent/termux-02/t2")
+
+    merge2 = run_metronome(b, ["merge", "t2", "--base", "main"])
+    assert merge2.returncode == 0, merge2.stderr
+    assert "MERGED t2 -> main" in merge2.stdout
+
+    log = git_cmd(remote.path, "log", "--oneline", "main").stdout
+    assert "merge(t1)" in log and "merge(t2)" in log, log

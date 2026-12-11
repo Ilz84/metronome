@@ -75,6 +75,27 @@ CLI only wraps it. A manual git claim procedure (bare `git`, without the helper)
 is not documented: the only supported path is the CLI/helper (the former manual
 command contained the wrong `worktree` argument, rab §4.3).
 
+### 3c. Multi-device walkthrough
+
+Two devices share one remote; exactly one wins the claim. Device A creates and
+takes the card; device B on the same remote gets a distinct return code (`2`) and
+must pick another task - `task list`/`board` shows `owner=<A>`. When A's lease
+expires, B's next `take` is a takeover that resumes from the recorded checkpoint:
+
+```sh
+# device A
+metronome task new t1 --wave w1 --zone src/
+git add agents/ && git commit -m "card t1" && git push origin main
+metronome task take t1            # CLAIMED -> git checkout -B agent/<A>/t1 origin/main
+
+# device B (same remote)
+metronome task take t1            # HELD_BY_OTHER (rc 2) -> pick another task
+metronome task list               # shows owner=<A>
+
+# after the lease expires
+metronome task take t1            # TAKEN_OVER -> continue from the checkpoint
+```
+
 ## 4. Handover without losing progress
 
 - While an agent works, it **regularly pushes its branch** and refreshes the

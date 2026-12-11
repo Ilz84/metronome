@@ -70,6 +70,28 @@ CLI лишь оборачивает его. Ручная git-процедура 
 не документируется: единственный поддерживаемый путь — CLI/хелпер
 (прежняя ручная команда содержала неверный аргумент `worktree`, rab §4.3).
 
+### 3c. Проход по двум устройствам
+
+Два устройства делят один remote; взятие выигрывает ровно один. Устройство A
+создаёт и берёт карточку; устройство B на том же remote получает особый код
+возврата (`2`) и должно взять другую задачу — `task list`/`board` покажет
+`owner=<A>`. Когда аренда A истечёт, следующий `take` у B — это takeover, который
+продолжает с записанного чекпоинта:
+
+```sh
+# device A
+metronome task new t1 --wave w1 --zone src/
+git add agents/ && git commit -m "card t1" && git push origin main
+metronome task take t1            # CLAIMED -> git checkout -B agent/<A>/t1 origin/main
+
+# device B (same remote)
+metronome task take t1            # HELD_BY_OTHER (rc 2) -> pick another task
+metronome task list               # shows owner=<A>
+
+# after the lease expires
+metronome task take t1            # TAKEN_OVER -> continue from the checkpoint
+```
+
 ## 4. Handover без потери прогресса
 
 - Пока агент работает, он **регулярно пушит свою ветку** и обновляет heartbeat — так

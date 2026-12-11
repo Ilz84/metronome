@@ -1,5 +1,5 @@
 namespace=.metronome
-version=0.2.1
+version=0.2.2
 layout=2
 profile=full
 lang=ru
