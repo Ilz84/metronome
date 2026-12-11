@@ -10,6 +10,20 @@
 
 - **CI.** Джоб `test` теперь тянет теги (`actions/checkout` с `fetch-depth: 0`):
   без них `REL-2` падал на обоих раннерах («expected at least one release tag»).
+- **Мёртвые релизные врата.** `on.push` теперь включает `tags: ['v*']`: push тега
+  запускает workflow, и джоб `release-check` (tag ↔ VERSION ↔ CHANGELOG) реально
+  выполняется, а не остаётся недостижимым. `tests/test_static.py::test_sta9_release_check_trigger`
+  фиксирует триггер.
+- **Повторный `merge`.** `ALREADY_MERGED` определяется до требования ветки: после
+  успешного merge HEAD стоит на базе вне `agent/*`, и повторная команда без
+  `--branch` снова отвечает `ALREADY_MERGED`, а не `cannot resolve the task branch`.
+- **Пустой вердикт.** Шаблонный плейсхолдер `**APPROVE** | **REJECT**` не считается
+  решением: `merge` останавливается с «verdict decision is not filled», а не с
+  ложным «decision is REJECT».
+- **`board` различает решения.** Заполненный вердикт показывается как
+  `[approved]` / `[rejected]` (раньше любой вердикт был `[reviewed]`); `next:`
+  ведёт к merge только при наличии approved, к разбору замечаний — при rejected,
+  к заполнению решения — при pending. `tests/test_board.py::test_board_marks_verdict_decisions`.
 
 ## 0.2.2 — 2026-12-11
 

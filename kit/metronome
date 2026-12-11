@@ -736,8 +736,18 @@ claim_owner_for() { # task-id -> mine | <owner> | empty (from the cached claims)
     printf '%s' "$_o"
 }
 
-board_scan() { # sets _board_w/_board_t/_board_v/_board_o from agents/**/*.md + cached claims
-    _board_w=0; _board_t=0; _board_v=0; _board_o=0
+verdict_decision() { # verdict path -> approved | rejected | pending
+    _dec=$(grep -E '^\*\*(APPROVE|REJECT)\*\*' "$1" 2>/dev/null | sed -n '1p')
+    case "$_dec" in
+        *"|"*)     printf 'pending' ;;   # unfilled template: **APPROVE** | **REJECT**
+        *APPROVE*) printf 'approved' ;;
+        *REJECT*)  printf 'rejected' ;;
+        *)         printf 'pending' ;;
+    esac
+}
+
+board_scan() { # sets _board_w/_board_t/_board_v/_board_a/_board_r/_board_o
+    _board_w=0; _board_t=0; _board_v=0; _board_a=0; _board_r=0; _board_o=0
     for _wd in "$root"/agents/*/; do
         [ -d "$_wd" ] || continue
         _bany=0
@@ -746,7 +756,12 @@ board_scan() { # sets _board_w/_board_t/_board_v/_board_o from agents/**/*.md + 
             _bany=1; _board_t=$((_board_t + 1))
             _tid=${_tf##*/}; _tid=${_tid%.md}
             if [ -f "$_wd"verdicts/"$_tid".md ]; then
-                _board_v=$((_board_v + 1)); continue
+                _board_v=$((_board_v + 1))
+                case "$(verdict_decision "$_wd"verdicts/"$_tid".md)" in
+                    approved) _board_a=$((_board_a + 1)) ;;
+                    rejected) _board_r=$((_board_r + 1)) ;;
+                esac
+                continue
             fi
             if [ -z "$(claim_owner_for "$_tid")" ]; then _board_o=$((_board_o + 1)); fi
         done
@@ -766,7 +781,11 @@ cmd_board() {
             [ -f "$_tf" ] || continue
             _tid=${_tf##*/}; _tid=${_tid%.md}
             if [ -f "$_wd"verdicts/"$_tid".md ]; then
-                _st=reviewed
+                case "$(verdict_decision "$_wd"verdicts/"$_tid".md)" in
+                    approved) _st=approved ;;
+                    rejected) _st=rejected ;;
+                    *)        _st=reviewed ;;
+                esac
             else
                 _own=$(claim_owner_for "$_tid")
                 if [ -z "$_own" ]; then _st=open
@@ -795,8 +814,14 @@ cmd_board() {
         else
             next "pick an open task card and work its write zone (registry needs profile=full)"
         fi
+    elif [ "$_board_a" -gt 0 ]; then
+        next "merge an approved task: metronome merge <task-id>"
+    elif [ "$_board_r" -gt 0 ]; then
+        next "resolve rejected findings, then re-run: metronome verdict new <task-id>"
+    elif [ "$_board_v" -gt 0 ]; then
+        next "fill the verdict decision: metronome verdict new <task-id>"
     else
-        next "merge a reviewed task: metronome merge <task-id>"
+        next "finish claimed work, then: metronome verdict new <task-id>"
     fi
     exit 0
 }
@@ -1213,17 +1238,8 @@ cmd_merge() {
     [ -n "$tid" ] || usage_error "merge: <task-id> is required"
     valid_id "$tid" || usage_error "merge: invalid task-id: $tid"
 
-    # Resolve task branch.
-    if [ -z "$tbranch" ]; then
-        _cur=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)
-        case "$_cur" in agent/*) tbranch=$_cur ;; esac
-    fi
-    if [ -z "$tbranch" ]; then
-        merge_abort "cannot resolve the task branch (use --branch <name>)" \
-            "rerun on the task branch or pass --branch <name>"
-    fi
-
-    # Resolve base branch.
+    # Resolve base branch first: it is needed for the ALREADY_MERGED check, which
+    # runs before the task branch is required.
     if [ -z "$base" ]; then
         _h=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
         base=${_h#origin/}
@@ -1234,6 +1250,28 @@ cmd_merge() {
     if ! git rev-parse --verify --quiet "$base" >/dev/null 2>&1; then
         merge_abort "cannot resolve the base branch (use --base <name>)" \
             "rerun with --base <branch>"
+    fi
+
+    # Already merged? Checked before branch resolution: after a successful merge
+    # HEAD sits on base, outside agent/*, and must still answer ALREADY_MERGED.
+    if git log --format=%s "$base" 2>/dev/null | grep -qF "merge($tid)"; then
+        if [ -z "$dry" ]; then
+            event_add "merge" "$tid" 0 ALREADY_MERGED
+            state_write
+        fi
+        say "ALREADY_MERGED $tid -> $base"
+        next "metronome task release $tid"
+        exit 0
+    fi
+
+    # Resolve task branch.
+    if [ -z "$tbranch" ]; then
+        _cur=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)
+        case "$_cur" in agent/*) tbranch=$_cur ;; esac
+    fi
+    if [ -z "$tbranch" ]; then
+        merge_abort "cannot resolve the task branch (use --branch <name>)" \
+            "rerun on the task branch or pass --branch <name>"
     fi
 
     wave=$(find_wave "$tid")
@@ -1259,6 +1297,10 @@ cmd_merge() {
             "fix the verdict decision line, then re-run: metronome verdict new $tid"
     fi
     case "$_decision" in
+        *"|"*) merge_abort "verdict decision is not filled (APPROVE or REJECT)" \
+            "fill the decision line, then re-run: metronome verdict new $tid" ;;
+    esac
+    case "$_decision" in
         *REJECT*) merge_abort "verdict decision is REJECT" \
             "resolve the review findings, then re-run: metronome verdict new $tid" ;;
     esac
@@ -1279,17 +1321,6 @@ cmd_merge() {
             merge_abort "verdict sha (${vsha}) is not part of branch HEAD (${head_sha:-none})" \
                 "push the reviewed branch or re-run: metronome verdict new $tid"
         fi
-    fi
-
-    # 5. already merged?
-    if git log --format=%s "$base" 2>/dev/null | grep -qF "merge($tid)"; then
-        if [ -z "$dry" ]; then
-            event_add "merge" "$tid" 0 ALREADY_MERGED
-            state_write
-        fi
-        say "ALREADY_MERGED $tid -> $base"
-        next "metronome task release $tid"
-        exit 0
     fi
 
     sha8=$(printf '%.8s' "$head_sha")

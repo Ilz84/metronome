@@ -3,6 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']            # release-check fires on tag pushes too
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

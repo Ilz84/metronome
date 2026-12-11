@@ -163,3 +163,14 @@ def test_sta8_no_cyrillic_in_en_set(workspace_root):
                 if cyrillic.search(line):
                     problems.append(f"{path.relative_to(workspace_root)}:{lineno}: {line.strip()[:80]}")
     assert not problems, "Cyrillic in the en set:\n" + "\n".join(problems)
+
+
+@pytest.mark.stage0
+def test_sta9_release_check_trigger(workspace_root):
+    """STA-9: release-check is reachable — tag pushes must trigger the workflow."""
+    text = read_text(workspace_root / ".github" / "workflows" / "ci.yml")
+    assert "release-check:" in text, "release-check job is missing"
+    assert re.search(r"(?m)^\s+tags:\s*\[\s*['\"]v\*['\"]\s*\]", text), (
+        "on.push must include tags: ['v*']; otherwise the tag-only release-check "
+        "job is dead code"
+    )

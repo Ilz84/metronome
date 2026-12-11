@@ -164,6 +164,36 @@ def test_cli5_merge_rejects_reject(bare_remote, git_cmd, install, write_file, ru
 
 
 @pytest.mark.stage2
+def test_cli10_merge_refuses_unfilled_verdict(bare_remote, git_cmd, install, write_file,
+                                              run_metronome):
+    """CLI-10: the template placeholder is not a decision; merge says so."""
+    remote = bare_remote("cli10")
+    repo = _ready_repo(remote, git_cmd, install, write_file, "a")
+
+    assert run_metronome(repo, ["task", "new", "t1", "--wave", "w1",
+                                "--zone", "tests/"]).returncode == 0
+    git_cmd(repo, "add", "-A")
+    git_cmd(repo, "commit", "-m", "task card")
+    git_cmd(repo, "push", "origin", "main")
+    assert run_metronome(repo, ["task", "take", "t1"]).returncode == 0
+    assert git_cmd(repo, "checkout", "-B", "agent/pc-01/t1", "origin/main").returncode == 0
+    write_file(repo, "tests/impl.txt", "work\n")
+    git_cmd(repo, "add", "tests/impl.txt")
+    git_cmd(repo, "commit", "-m", "work")
+
+    head = git_cmd(repo, "rev-parse", "HEAD").stdout.strip()
+    assert run_metronome(repo, ["verdict", "new", "t1", "--sha", head]).returncode == 0
+    git_cmd(repo, "add", "agents/w1/verdicts/t1.md")
+    git_cmd(repo, "commit", "-m", "verdict placeholder")
+
+    merge = run_metronome(repo, ["merge", "t1", "--base", "main"])
+    assert merge.returncode != 0
+    assert "not filled" in merge.stdout
+    assert "MERGED" not in merge.stdout
+    assert "merge(t1)" not in git_cmd(repo, "log", "--format=%s", "main").stdout
+
+
+@pytest.mark.stage2
 def test_cli6_merge_rejects_code_after_verdict(bare_remote, git_cmd, install, write_file,
                                                 run_metronome):
     """CLI-6 (§13/Ф0.6): a verdict cannot approve later, unreviewed code."""
@@ -457,8 +487,9 @@ def test_md3_two_device_merges_serialize(bare_remote, git_cmd, install, write_fi
     assert merge.returncode == 0, merge.stderr
     assert "MERGED t1 -> main" in merge.stdout
 
-    again = run_metronome(a, ["merge", "t1", "--base", "main",
-                              "--branch", "agent/pc-01/t1"])
+    # No --branch: after the merge HEAD is on base, so the CLI must still
+    # resolve ALREADY_MERGED without an agent/* branch.
+    again = run_metronome(a, ["merge", "t1", "--base", "main"])
     assert again.returncode == 0, again.stderr
     assert "ALREADY_MERGED" in again.stdout
 
