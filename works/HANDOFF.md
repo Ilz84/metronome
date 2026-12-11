@@ -174,6 +174,15 @@
   при rc 0, при отказе потребитель сначала проверяет rc.
 - Доказательство — `BRD-2/3/4/5` в `tests/test_board.py`.
 
+Проход «A2A contract» (2026-12-11, docs-only):
+
+- `works/spec_a2a.md` — контракт A2A v1.0: роли, `metadata.metronome`, сценарии
+  (иерархия, debate, удалённые специалисты), 7 врат доверия, lifecycle и границы.
+  Git/карточки/claim/вердикт/merge остаются источником правды; A2A — транспорт.
+- Удалённый verdict — advisory; канонический вердикт пишет локальный доверенный
+  актор после проверки SHA. Agent Card: allowlist + pinned SHA-256, JWS опционален.
+- Кода, SDK и сетевых тестов нет; реализация — отдельный backlog-проход.
+
 Точные результаты проверок — в §6.
 
 ## 4. Порядок следующих работ
@@ -270,13 +279,24 @@
   `**REJECT**` остаётся rejected, даже если в пояснении есть `APPROVE`;
   незаполненный шаблон — pending. `CLI-5`, `CLI-10`, `BRD-5` проходят.
 
+**Закрыто в проходе «A2A contract» (2026-12-11, docs-only):**
+
+- ✅ **Контракт и trust-модель** — `works/spec_a2a.md` (A2A v1.0, design-only):
+  роли/Agent Card, маппинг `metadata.metronome`, иерархия, debate, удалённые
+  специалисты, lifecycle, 7 врат доверия.
+- ✅ **Ключевые инварианты:** git — истина; без карточки работы нет; claim до
+  работы; merge только после канонического вердикта; удалённый verdict —
+  advisory; metadata — claims, а не факты; allowlist + pinned SHA-256 карточки.
+- ⏳ **Реализация A2A** (адаптер, auth, push, тесты) — отдельный backlog-проход;
+  кода, SDK и зависимостей в этом проходе нет.
+
 **Осталось:**
 
 1. **Опционально / осознанно отклонить.** T4.2 verdict hook — отклонить
    (advisory); router ≤15 строк — косметика. Новые изменения = код + тест.
 2. **Дальше (на выбор владельца):** (a) **фича** — внешний рендер поверх
-   `board --json`; (b) **косметика** — router/T4.2; (c) **A2A-сценарии** —
-   дизайн/контракт по `DESIGN.md` §8.
+   `board --json`; (b) **косметика** — router/T4.2; (c) **A2A-реализация** —
+   отдельный проход по готовому `works/spec_a2a.md` (не дизайн).
 
 **Доказано на уровне CLI (v0.2.2):** обещание «M агентов» — раньше только слой
 `claim.py`; теперь `tests/test_cli_cycle.py` (`md1`/`md2`/`md3`).
@@ -286,10 +306,9 @@
 - **Единый дашборд проекта.** Машинный срез уже есть: `board --json` отдаёт волны,
   задачи, состояния, счётчики и claims; человеческая разбивка вердиктов добавлена.
   Возможное продолжение — внешний рендер поверх этого JSON.
-- **A2A-сценарии (бэклог, не приоритет).** Иерархическая разработка агентами,
-  равноправный debate, удалённые специалисты через Agent Card, распределённые
-  раннеры, кросс-вендорная совместимость. Канон и границы — `DESIGN.md` §8; A2A
-  не заменяет git-дисциплину, claim, вердикты и merge.
+- **A2A-сценарии (бэклог, не приоритет).** Контракт и trust-модель готовы —
+  `works/spec_a2a.md`; реализация (адаптер, auth, push, тесты) — отдельный проход.
+  A2A не заменяет git-дисциплину, claim, вердикты и merge.
 
 ## 5. Известные ограничения (не прятать)
 
@@ -338,6 +357,12 @@
   Осознанные края, не дефект.
 - `release-check` запускается на push тега, но вместе с ним GitHub гоняет полный
   matrix `test` (ubuntu+windows) — рост CI-минут; осознанная цена честных врат.
+- A2A — **контракт, не реализация** (`works/spec_a2a.md`): кода, SDK и сетевых
+  тестов нет. Минор v1.0 зафиксирован, patch-дрейф — риск; глобального trust
+  registry/revocation у A2A нет, поэтому доверие держится на allowlist, pinning
+  SHA-256 карточки и ручном подтверждении владельца. Удалённый verdict — только
+  advisory; канонический файл пишет локальный доверенный актор. Push/очередь/
+  durable execution — вне контракта.
 
 ## 6. Гейты и команды
 
@@ -369,16 +394,14 @@ git push git@github.com:Ilz84/metronome.git main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-11, проход «точный merge», коммит `8d84f9d`, запушен):**
-`pytest` (default `-n auto`, кэп 4) — 101 passed, 2 skipped (90.93 с; предыдущий
-прогон 92.07 с; скипы: opt-in T4.2 и shellcheck). Focused: `CLI-5/10/11` +
-`test_board.py` — 11 passed (28.60 с). `ruff check .` — ok; `git diff --check` — rc 0;
-`sh -n`/`dash -n` `install.sh` и `kit/metronome` — ok; `py_compile
-kit/tools/claim.py` — ok; `tests/parity.py --root .` — ok. `doctor` — READY
-(`v0.2.2 profile=full lang=ru`); dogfood `.metronome/metronome` синхронен с
-`kit/metronome` (`cmp`). Реальный `board` — `demo/t1 [approved]`,
-`verdicts: 1 approved, 0 rejected, 0 pending`. Кириллицы в `kit/**/en` нет.
-Oracle gate: PASS (B1 — REJECT-строка с прозой APPROVE — закрыт, CLI-5).
+**Последняя проверка (2026-12-11, проход «A2A contract», docs-only):**
+`pytest` (default `-n auto`, кэп 4) — 101 passed, 2 skipped (135.31 с; скипы:
+opt-in T4.2 и shellcheck). `tests/parity.py --root .` — ok; `git diff --check` —
+rc 0; `doctor` — READY (`v0.2.2 profile=full lang=ru`). `kit/` и `.metronome/`
+не тронуты; кода, SDK и сетевых тестов нет. Oracle gate: PASS (B1–B3 закрыты:
+advisory remote verdict, pinned Agent Card, metadata как claims).
+Предыдущий проход «точный merge» (`8d84f9d`) — 101 passed, 2 skipped (90.93 с),
+focused 11 passed; oracle PASS.
 
 ## 7. Ограничения работы
 
