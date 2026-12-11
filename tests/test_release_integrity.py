@@ -36,7 +36,7 @@ def test_rel2_tags_are_honest(workspace_root, git_cmd):
     """REL-2 (§7.5, rab §13/Ф0.6): every release tag is self-consistent or its gap
     is documented in the current CHANGELOG (legacy tags created before CHANGELOG)."""
     tags = [t for t in git_cmd(workspace_root, "tag", "--list", "v*").stdout.split() if t]
-    assert tags, "expected at least one release tag"
+    assert tags, "expected at least one release tag (shallow clone? run: git fetch --tags)"
 
     current_changelog = read_text(workspace_root / "CHANGELOG.md")
     for tag in tags:
