@@ -84,6 +84,11 @@ def test_cli1_full_cycle(bare_remote, git_cmd, install, write_file, run_metronom
     assert "CREATED agents/w1/verdicts/t1.md" in verdict.stdout
     _assert_next(verdict)
 
+    text = read_text(repo / "agents/w1/verdicts/t1.md")
+    assert "<dev-id>" not in text, "dev-id placeholder must be substituted"
+    assert "<topic>" not in text, "topic placeholder must be substituted"
+    assert "agent/pc-01/t1" in text, "reviewed branch must be substituted, not left as a placeholder"
+
     verdict_path = repo / "agents/w1/verdicts/t1.md"
     text = read_text(verdict_path).replace("**APPROVE** | **REJECT**", "**APPROVE**")
     verdict_path.write_text(text, encoding="utf-8", newline="\n")

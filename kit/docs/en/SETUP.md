@@ -78,7 +78,10 @@ Do not duplicate rules in shims - only link to AGENTS.md.
 serialization comes from the non-overlapping write zones and atomic claim by
 construction, the merge ritual, and optional server rules - see
 `.metronome/docs/<lang>/COORDINATION.md` §8. With `standard`, cards and non-overlapping
-write zones are the serialization; there is no registry.
+write zones are the serialization; there is no registry. The `full`-profile registry
+needs a Python interpreter: the CLI tries `python3`, then `python`, and a caller can pin
+one by exporting `METRONOME_PYTHON` (e.g. a venv) - handy on hosts without a global
+`python3` (Windows/Git Bash).
 
 ## 6. Installation check
 
@@ -93,3 +96,10 @@ Expected: `result: READY` with all checks `[ok]`; before setup the command print
 
 Write down the environment commands, gates, main/protected branches, hot files,
 and backlog path - the core refers to this file.
+
+## 8. Uninstall
+
+Removal is `sh install.sh uninstall [target]`; on a terminal it asks for
+confirmation, `--yes`/`-y` skips the prompt, and non-interactive use (scripts/CI)
+proceeds without prompting. The metronome-owned zone is removed while user files
+(`PROJECT.md`, `config/`, `state/`) are preserved.

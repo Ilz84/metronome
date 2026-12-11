@@ -6,3 +6,7 @@ kit/hooks/* text eol=lf
 
 # CLI без расширения: LF на всех ОС.
 kit/metronome text eol=lf
+
+# Python (хелпер реестра и тесты): LF на всех ОС, иначе Windows checkout
+# делает CRLF и kit/tools/claim.py расходится с установленной копией.
+*.py text eol=lf

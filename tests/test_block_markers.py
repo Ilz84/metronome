@@ -142,3 +142,80 @@ def test_blk_c1_crlf_markers(target_repo, install, run_sh, install_sh):
         text = read_text(repo / "AGENTS.md")
         assert BEGIN not in text
         assert "# TAIL" in text
+
+
+@pytest.mark.stage1
+def test_blk_u5_end_trailing_blanks_normalized(target_repo, install, write_file):
+    """BLK-U5 (§4.2): trailing blanks on an END marker are tolerated and normalized."""
+    repo = target_repo("end-blanks")
+    write_file(
+        repo,
+        "AGENTS.md",
+        "# HEAD\n\n<!-- metronome:begin v0.0.9 -->\nOLD\n<!-- metronome:end -->   \n\n# TAIL\n",
+    )
+
+    res = install(repo)
+    assert res.returncode == 0, res.stderr
+    text = read_text(repo / "AGENTS.md")
+    assert text.count(BEGIN) == 1 and text.count(END) == 1
+    assert "OLD" not in text
+    assert text.rstrip().endswith("# TAIL")
+
+    first = (repo / "AGENTS.md").read_bytes()
+    res2 = install(repo)
+    assert res2.returncode == 0, res2.stderr
+    assert (repo / "AGENTS.md").read_bytes() == first, "second install must be idempotent"
+
+
+@pytest.mark.stage1
+def test_blk_u6_indented_begin_refused(target_repo, install, write_file):
+    """BLK-U6 (§4.2): an indented BEGIN marker is non-canonical and must be refused."""
+    repo = target_repo("indented-begin")
+    original = "# HEAD\n\n  <!-- metronome:begin v0.0.9 -->\nbody\n<!-- metronome:end -->\n"
+    write_file(repo, "AGENTS.md", original)
+    before = (repo / "AGENTS.md").read_bytes()
+
+    res = install(repo)
+    _assert_refused(repo, res, before)
+
+
+@pytest.mark.stage1
+def test_blk_u7_same_line_markers_refused(target_repo, install, write_file):
+    """BLK-U7 (§4.2): begin and end on the same line is refused."""
+    repo = target_repo("same-line")
+    original = "# HEAD\n<!-- metronome:begin v0.0.9 --> inline <!-- metronome:end -->\n"
+    write_file(repo, "AGENTS.md", original)
+    before = (repo / "AGENTS.md").read_bytes()
+
+    res = install(repo)
+    _assert_refused(repo, res, before)
+
+
+@pytest.mark.stage1
+def test_blk_u8_end_in_prose_refused(target_repo, install, write_file):
+    """BLK-U8 (§4.2): an END marker embedded in prose is not a canonical end."""
+    repo = target_repo("end-prose")
+    original = (
+        "# HEAD\n"
+        "<!-- metronome:begin v0.0.9 -->\n"
+        "body\n"
+        "## Notes: see <!-- metronome:end --> above\n"
+    )
+    write_file(repo, "AGENTS.md", original)
+    before = (repo / "AGENTS.md").read_bytes()
+
+    res = install(repo)
+    _assert_refused(repo, res, before)
+
+
+@pytest.mark.stage1
+def test_blk_u9_uninstall_leaves_half_block(target_repo, run_sh, install_sh, write_file):
+    """BLK-U9 (§4.2): uninstall of a half block warns and still completes (rc 0)."""
+    repo = target_repo("half-uninstall")
+    write_file(repo, "AGENTS.md", "# HEAD\n<!-- metronome:begin v0.0.9 -->\nstale\n")
+
+    res = run_sh(install_sh, ["uninstall", "."], cwd=repo)
+    assert res.returncode == 0, res.stderr
+    text = read_text(repo / "AGENTS.md")
+    assert BEGIN in text, "half block must be left in place"
+    assert any_of(res.stdout + res.stderr, ["marker", "remain", "unpaired", "canonical"])

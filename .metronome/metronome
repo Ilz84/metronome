@@ -146,6 +146,12 @@ require_device() {
 }
 
 py_available() {
+    # METRONOME_PYTHON pins the interpreter explicitly (e.g. a venv on a host
+    # without python3 on PATH); it wins over autodetection when it resolves.
+    if [ -n "${METRONOME_PYTHON:-}" ] \
+        && { command -v "$METRONOME_PYTHON" >/dev/null 2>&1 || [ -x "$METRONOME_PYTHON" ]; }; then
+        PY="$METRONOME_PYTHON"; return 0
+    fi
     if command -v python3 >/dev/null 2>&1; then
         PY=python3; return 0
     elif command -v python >/dev/null 2>&1; then
@@ -157,7 +163,7 @@ py_available() {
 find_python() {
     if ! py_available; then
         say "ERROR: python3 not found"
-        next "install python3 to use the registry (full profile)"
+        next "install python3 (or set METRONOME_PYTHON to an interpreter) to use the registry (full profile)"
         exit 1
     fi
 }
@@ -630,7 +636,7 @@ cmd_doctor() {
             add_warning "registry: core/tools/claim.py missing"
             warn_count=$((warn_count + 1))
         else
-            say "[warn] registry: python3 not found"
+            say "[warn] registry: no python interpreter (install python3 or set METRONOME_PYTHON)"
             add_warning "registry: python3 not found"
             warn_count=$((warn_count + 1))
         fi
@@ -984,14 +990,15 @@ cmd_verdict_new() {
     require_device
     st_updated_by="verdict-new"
 
-    tid=; role=; sha=; wave=
+    tid=; role=; sha=; wave=; tbr=
     while [ $# -gt 0 ]; do
         case "$1" in
-            --role) [ $# -ge 2 ] || usage_error "verdict new: --role needs a value"; role=$2; shift 2 ;;
-            --sha)  [ $# -ge 2 ] || usage_error "verdict new: --sha needs a value"; sha=$2; shift 2 ;;
-            --wave) [ $# -ge 2 ] || usage_error "verdict new: --wave needs a value"; wave=$2; shift 2 ;;
-            --*)    usage_error "verdict new: unknown flag: $1" ;;
-            *)      [ -z "$tid" ] || usage_error "verdict new: unexpected argument: $1"; tid=$1; shift ;;
+            --role)   [ $# -ge 2 ] || usage_error "verdict new: --role needs a value"; role=$2; shift 2 ;;
+            --sha)    [ $# -ge 2 ] || usage_error "verdict new: --sha needs a value"; sha=$2; shift 2 ;;
+            --wave)   [ $# -ge 2 ] || usage_error "verdict new: --wave needs a value"; wave=$2; shift 2 ;;
+            --branch) [ $# -ge 2 ] || usage_error "verdict new: --branch needs a value"; tbr=$2; shift 2 ;;
+            --*)      usage_error "verdict new: unknown flag: $1" ;;
+            *)        [ -z "$tid" ] || usage_error "verdict new: unexpected argument: $1"; tid=$1; shift ;;
         esac
     done
     [ -n "$tid" ] || usage_error "verdict new: <task-id> is required"
@@ -1019,11 +1026,27 @@ cmd_verdict_new() {
         next "provide --sha <40hex> or commit first"
         exit 1
     fi
-    branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)
-    case "$branch" in
-        agent/*) : ;;
-        *) err "warning: current branch '$branch' does not look like agent/* (verdict usually lives on the task branch)" ;;
-    esac
+    # Resolve the reviewed branch for the record (HANDOFF §5). Order:
+    #   --branch override -> current agent/* branch -> the agent/* branch that
+    #   actually contains the reviewed sha. Never a phantom name.
+    branch=$tbr
+    if [ -z "$branch" ]; then
+        _curbr=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)
+        branch=$_curbr
+        case "$_curbr" in
+            agent/*) : ;;
+            *)
+                _rb=$(git branch -a --contains "$sha" 2>/dev/null \
+                        | sed -e 's/^[* ]*//' -e 's#^remotes/origin/##' \
+                        | grep -E '^agent/' | sort -u | sed -n 1p)
+                if [ -n "$_rb" ]; then
+                    branch=$_rb
+                    err "note: current branch '$_curbr' is not agent/*; recording the branch that contains the reviewed sha: $_rb"
+                else
+                    err "warning: cannot determine the reviewed branch (current: '$_curbr')"
+                fi ;;
+        esac
+    fi
 
     tpl="$mroot/core/templates/verdict.md"
     [ -f "$tpl" ] || { say "ERROR: verdict template missing: core/templates/verdict.md"; next "metronome upgrade <kit-dir>"; exit 1; }
@@ -1038,10 +1061,13 @@ cmd_verdict_new() {
     mkdir -p "$root/agents/$wave/verdicts"
     _tbr="$branch"
     [ -n "$_tbr" ] || _tbr="agent/$dev_id/$tid"
-    sed -e "s/<task-id>/$tid/g" \
+    # Branch substitution MUST run before the generic <task-id> rewrite: the
+    # template placeholder is 'agent/<dev-id>/<task-id>-<topic>', so replacing
+    # <task-id> first would break this pattern (the phantom-branch bug).
+    sed -e "s|agent/<dev-id>/<task-id>-<topic>|$_tbr|g" \
+        -e "s/<task-id>/$tid/g" \
         -e "s/:\*\* <…>/:** $role $dev_id/" \
         -e "s/<40hex>/$sha/g" \
-        -e "s|agent/<dev-id>/<task-id>-<topic>|$_tbr|g" \
         "$tpl" > "$root/$out"
     event_add "verdict new" "$tid" 0 CREATED
     state_write
@@ -1318,7 +1344,7 @@ Commands:
                                  renew the lease + checkpoint (full)
   task release <task-id>         release a task (full)
   task list                      list active leases (full)
-  verdict new <task-id> [--role <r>] [--sha <sha>] [--wave <wave>]
+  verdict new <task-id> [--role <r>] [--sha <sha>] [--wave <wave>] [--branch <b>]
                                  create a verdict card (standard+)
   merge <task-id> [--base <b>] [--branch <b>] [--dry-run]
                                  serialized squash-merge (standard+)

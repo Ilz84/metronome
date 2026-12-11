@@ -120,6 +120,7 @@ def sandbox_env(tmp_path):
             "TMP": str(tmp),
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONPYCACHEPREFIX": str(home / "pycache"),
+            "METRONOME_PYTHON": sys.executable,
         }
     )
     return env
@@ -138,6 +139,8 @@ def run_cmd(sandbox_env):
             input=input_text,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
         )
 

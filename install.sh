@@ -26,6 +26,7 @@ target=
 arg_profile=
 arg_lang=
 dry_run=0
+yes=0
 
 # Globals initialised for `set -u`.
 legacy=0
@@ -58,13 +59,14 @@ die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 usage() {
     cat <<'EOF'
-usage: sh install.sh <command> [target] [profile=lite|standard|full] [lang=<xx>] [--dry-run]
+usage: sh install.sh <command> [target] [profile=lite|standard|full] [lang=<xx>] [--dry-run] [--yes]
 
 commands:
   install    create or re-apply the .metronome layout
   update     replace the metronome-owned zone, keep user-owned files
   status     show installation state
   uninstall  remove the metronome-owned zone (user data is preserved)
+             prompts on a terminal unless --yes/-y is given
 EOF
 }
 
@@ -77,6 +79,7 @@ for a in "$@"; do
         profile=*) arg_profile=${a#profile=} ;;
         lang=*)    arg_lang=${a#lang=} ;;
         --dry-run) dry_run=1 ;;
+        -y|--yes)  yes=1 ;;
         -h|--help) usage; exit 0 ;;
         -*)        die "unknown option: $a" ;;
         *)
@@ -130,27 +133,50 @@ choose_block() {
     fi
 }
 
-# T1.1: refuse to touch AGENTS.md when begin/end markers are unpaired.
+# T1.1: refuse to touch AGENTS.md unless exactly one well-formed begin/end pair.
+# ONE canonical rule set is shared by check, write and remove (HANDOFF §4b):
+#   norm(s) strips trailing whitespace (incl. CR); a BEGIN is a line whose norm
+#   starts at column 1 with the begin prefix; an END is a line whose norm equals
+#   the end marker exactly. A line that merely *contains* a marker but is not
+#   canonical is "drift" and is refused here - so the write/remove paths can
+#   never match a marker inside prose or a fenced code block.
+block_report() { # file -> "nb_c ne_c nb_l ne_l same bl el"
+    awk -v bp="$BEGIN_PREFIX" -v e="$END" '
+        function norm(s) { sub(/[[:space:]]+$/, "", s); return s }
+        {
+            line = norm($0)
+            if (index(line, bp) == 1) { nb_c++; if (bl == 0) bl = NR }
+            if (index(line, bp) > 0) nb_l++
+            if (line == e) { ne_c++; if (el == 0) el = NR }
+            if (index(line, e) > 0) ne_l++
+            if (index(line, bp) > 0 && index(line, e) > 0) same = 1
+        }
+        END { printf "%d %d %d %d %d %d %d\n", nb_c+0, ne_c+0, nb_l+0, ne_l+0, same+0, bl+0, el+0 }
+    ' "$1"
+}
+
 check_block_pairing() {
     _f="$target/$AGENTS"
     [ -f "$_f" ] || return 0
-    _nb=$(grep -cF "$BEGIN_PREFIX" "$_f" 2>/dev/null || true)
-    _ne=$(grep -cF "$END" "$_f" 2>/dev/null || true)
-    [ -n "$_nb" ] || _nb=0
-    [ -n "$_ne" ] || _ne=0
-    if [ "$_nb" -ne "$_ne" ] || [ "$_nb" -gt 1 ]; then
-        _bak="$target/$NS.bak"
+    set -- $(block_report "$_f")
+    _nbc=$1; _nec=$2; _nbl=$3; _nel=$4; _same=$5; _bl=$6; _el=$7
+    [ "$_nbl" -eq 0 ] && [ "$_nel" -eq 0 ] && return 0
+    _bak="$target/$NS.bak"
+    if [ "$_nbl" -ne "$_nel" ] || [ "$_nbl" -gt 1 ]; then
         cp -p "$_f" "$_bak"
-        die "$AGENTS has unpaired or duplicate metronome markers (begin=$_nb, end=$_ne) - file left unchanged; backup: $_bak"
+        die "$AGENTS has unpaired or duplicate metronome markers (begin=$_nbl, end=$_nel) - file left unchanged; backup: $_bak"
     fi
-    if [ "$_nb" -eq 1 ]; then
-        _lb=$(grep -nF "$BEGIN_PREFIX" "$_f" 2>/dev/null | sed -n '1s/:.*//p')
-        _le=$(grep -nF "$END" "$_f" 2>/dev/null | sed -n '1s/:.*//p')
-        if [ -n "$_lb" ] && [ -n "$_le" ] && [ "$_lb" -ge "$_le" ]; then
-            _bak="$target/$NS.bak"
-            cp -p "$_f" "$_bak"
-            die "$AGENTS has '$END' before '$BEGIN_PREFIX' - file left unchanged; backup: $_bak"
-        fi
+    if [ "$_same" -eq 1 ]; then
+        cp -p "$_f" "$_bak"
+        die "$AGENTS has '$BEGIN_PREFIX' and '$END' on one line - file left unchanged; backup: $_bak"
+    fi
+    if [ "$_nbc" -ne 1 ] || [ "$_nec" -ne 1 ]; then
+        cp -p "$_f" "$_bak"
+        die "$AGENTS has a non-canonical metronome marker (indent/leading blank or stray text on the marker line) - file left unchanged; backup: $_bak"
+    fi
+    if [ "$_bl" -ge "$_el" ]; then
+        cp -p "$_f" "$_bak"
+        die "$AGENTS has '$END' before '$BEGIN_PREFIX' - file left unchanged; backup: $_bak"
     fi
 }
 
@@ -175,7 +201,7 @@ do_block_write() {
 
     if grep -qF "$BEGIN_PREFIX" "$_f" 2>/dev/null; then
         awk -v bp="$BEGIN_PREFIX" -v e="$END" -v beg="$BEGIN" -v bf="$_block_src" '
-            function norm(s) { sub(/\r$/, "", s); return s }
+            function norm(s) { sub(/[[:space:]]+$/, "", s); return s }
             BEGIN { while ((getline l < bf) > 0) block = block l "\n"; close(bf) }
             {
                 line = norm($0)
@@ -194,13 +220,20 @@ do_block_write() {
 do_block_remove() {
     _f="$target/$AGENTS"
     [ -f "$_f" ] || return 0
-    if grep -qF "$BEGIN_PREFIX" "$_f" 2>/dev/null && ! grep -qF "$END" "$_f" 2>/dev/null; then
-        warn "unpaired metronome markers in $AGENTS - block not removed"
+    # Removal is best-effort BY DESIGN: uninstall must still tear down the M-zone
+    # and report residuals (T5.2). A half/drifted block is therefore left in
+    # place with a warning, not a hard error - the write path alone hard-fails.
+    set -- $(block_report "$_f")
+    _nbc=$1; _nec=$2; _nbl=$3; _nel=$4; _same=$5; _bl=$6; _el=$7
+    [ "$_nbl" -eq 0 ] && [ "$_nel" -eq 0 ] && return 0
+    if [ "$_nbl" -ne 1 ] || [ "$_nel" -ne 1 ] || [ "$_nbc" -ne 1 ] \
+        || [ "$_nec" -ne 1 ] || [ "$_same" -eq 1 ] || [ "$_bl" -ge "$_el" ]; then
+        warn "metronome markers in $AGENTS are unpaired or non-canonical - block left in place"
         return 0
     fi
     _tmp="$_f.metronome.$$"
     awk -v bp="$BEGIN_PREFIX" -v e="$END" '
-        function norm(s) { sub(/\r$/, "", s); return s }
+        function norm(s) { sub(/[[:space:]]+$/, "", s); return s }
         {
             line = norm($0)
             if (index(line, bp) == 1) { skip = 1; next }
@@ -381,7 +414,11 @@ build_stage() {
     cp "$KIT_SRC/.gitattributes" "$_stage_abs/.gitattributes"
     cp "$KIT_SRC/.gitignore" "$_stage_abs/.gitignore"
 
-    ( cd "$KIT_SRC/hooks" && tar -cf - . ) | ( cd "$_stage_abs/core/hooks" && tar -xf - )
+    mkdir -p "$target/$NS/state/tmp"
+    _htmp="$target/$NS/state/tmp/hooks.$$.tgz"
+    tar -C "$KIT_SRC/hooks" -cf "$_htmp" .
+    tar -C "$_stage_abs/core/hooks" -xf "$_htmp"
+    rm -f "$_htmp"
     if [ "$profile" = full ]; then
         mkdir -p "$_stage_abs/core/tools"
         cp "$KIT_SRC/tools/claim.py" "$_stage_abs/core/tools/claim.py"
@@ -664,6 +701,14 @@ do_status() {
         say "  layout:    $_lay"
         say "  profile:   $_prof"
         say "  lang:      $_lang"
+        # Drift: the managed block's marker version vs the installed version.
+        _ba="$target/$AGENTS"
+        if [ -f "$_ba" ] && grep -qF "$BEGIN_PREFIX" "$_ba" 2>/dev/null; then
+            _bver=$(sed -n "s/.*$BEGIN_PREFIX v\([^ ]*\) -->.*/\1/p" "$_ba" | sed -n 1p)
+            if [ -n "$_bver" ] && [ -n "$_ver" ] && [ "$_bver" != "$_ver" ]; then
+                say "  drift:     $AGENTS block is v$_bver, installed v$_ver - run: update"
+            fi
+        fi
     elif [ -d "$target/$NS" ]; then
         say "  installed: no (found $NS without manifest.txt)"
     else
@@ -736,6 +781,16 @@ do_status() {
 
 do_uninstall() {
     ensure_repo_root
+    # Human guard: prompt only on a terminal, so scripted/CI use stays
+    # non-interactive; --yes/-y skips the prompt explicitly.
+    if [ "$yes" -ne 1 ] && [ -t 0 ]; then
+        printf 'Remove the metronome-owned zone from %s? [y/N] ' "$target" >&2
+        read -r _ans || _ans=
+        case "$_ans" in
+            y|Y|yes|YES) : ;;
+            *) say "aborted: nothing was removed"; exit 0 ;;
+        esac
+    fi
     _mode=$(manifest_get agents_md)
     _hp_prev=$(manifest_get hookspath_previous)
 
