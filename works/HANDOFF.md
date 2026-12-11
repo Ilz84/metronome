@@ -19,6 +19,9 @@
 `.metronome/` — dogfood-установка: вручную не редактируй. После правок `kit/`
 выполни `sh install.sh update .`.
 
+Локальный указатель возобновления (deepwork, в `.gitignore`, не коммитится):
+`.slim/deepwork/metronome-main-upd/progress.md` — состояние проходов и следующий шаг.
+
 ## 1. Ценности (кратко)
 
 - **Методология долговечнее реестра.** Реестр — заменяемый backend; ценность — дисциплина.
@@ -185,6 +188,13 @@
    (advisory); router ≤15 строк — косметика. Новые изменения = код + тест.
 2. **Дальнейшая оптимизация (по надобности).** Тяжёлые e2e (`test_cli_cycle`)
    доминируют по времени; при желании — сжать recurring-блок (косметика).
+3. **Дальше (на выбор владельца):** (a) **фича** — единый дашборд проекта (см.
+   «Идеи» ниже); (b) **мелкие честные правки** — `merge` при `ALREADY_MERGED` вне
+   ветки `agent/*` требует явный `--branch` (иначе ветка не резолвится); `board`
+   помечает REJECT-вердикт `[reviewed]`; (c) косметика.
+
+**Доказано на уровне CLI (v0.2.2):** обещание «M агентов» — раньше только слой
+`claim.py`; теперь `tests/test_cli_cycle.py` (`md1`/`md2`/`md3`).
 
 **Идеи для разработки (бэклог, не приоритет):**
 
@@ -197,7 +207,7 @@
 
 - Теги: `v0.1.0` → `affb1ec` (legacy, без `CHANGELOG` в теге; пробел описан в
   текущем `CHANGELOG`), `v0.1.1` → `b7c0eab`, `v0.1.2` → `3a1edd5`, `v0.2.0` →
-  `c5db574`, `v0.2.1` → `6671ce3`, `v0.2.2` → коммит релиза v0.2.2. `REL-2`
+  `c5db574`, `v0.2.1` → `6671ce3`, `v0.2.2` → `a4305ed`. `REL-2`
   проверяет согласованность каждого `v*`-тега.
 - `standard` по умолчанию **не содержит реестра**: `task take/heartbeat/release/list`
   требуют `full`. Это осознанный дизайн, теперь честно описанный в доках.
@@ -217,6 +227,10 @@
 - `board` — read-only обзор волны (без сети); запись состояния и реестр остаются
   за `task`/`verdict`/`merge`. Единый дашборд проекта (общий обзор прогресса) —
   в бэклоге идей (`DESIGN.md` §8), не реализован.
+- Мелкое, честно: `merge` после успеха оставляет рабочее дерево на базе, поэтому
+  повторный `merge` вне ветки `agent/*` требует явный `--branch` (иначе ветка не
+  резолвится до проверки `ALREADY_MERGED`). `board` считает REJECT-вердикт
+  `[reviewed]` и не-open; `merge` при этом корректно отказывает.
 
 ## 6. Гейты и команды
 
@@ -235,8 +249,8 @@ python3 -m py_compile kit/tools/claim.py
 sh install.sh update .
 # shellcheck (opt-in)
 METRONOME_SHELLCHECK=1 .venv/bin/pytest -q tests/test_static.py::test_sta7_shellcheck
-# push (origin — https без credentials)
-git push git@github.com:Ilz84/metronome.git main
+# push (remote origin = https://github.com/Ilz84/metronome)
+git push origin main
 ```
 
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
@@ -259,7 +273,9 @@ DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` 
   `VERSION`, `CHANGELOG.md`.
 - Не удалять `.metronome/state/` и `config/device` при отладке; не коммитить `.venv`,
   `__pycache__`, `state/`, `config/device`.
-- Не менять URL/credential helper git без просьбы владельца; push только по ssh.
+- Не менять URL/credential helper git без просьбы владельца. Реальный remote
+  `origin` — HTTPS (`https://github.com/Ilz84/metronome`); push: `git push origin main`.
+  Прежняя строка про «push только по ssh» устарела.
 - Секретов в изменениях нет.
 
 ## 8. Обновление этого файла
