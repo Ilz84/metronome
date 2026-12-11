@@ -6,11 +6,12 @@ requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "pytest-xdist", "ruff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+# Default parallel run; use `pytest -n0` for serial debugging.
+addopts = "-ra -n auto"
 markers = [
     "stage0: green today (static checks + POSITIVE rab §2/§3)",
     "stage1: wave 1 (T1.1–T1.6)",

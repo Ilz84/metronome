@@ -115,6 +115,7 @@ def test_sta6_environment_contract(workspace_root):
     assert read_text(workspace_root / ".python-version").strip() == "3.12"
     pyproject = read_text(workspace_root / "pyproject.toml")
     assert re.search(r"^dev\s*=\s*\[[^\]]*pytest", pyproject, re.M), "pytest in dev group"
+    assert re.search(r"^dev\s*=\s*\[[^\]]*pytest-xdist", pyproject, re.M), "pytest-xdist in dev group"
     assert re.search(r"^dev\s*=\s*\[[^\]]*ruff", pyproject, re.M), "ruff in dev group"
     assert "dependencies" in pyproject
     assert not (workspace_root / "requirements.txt").exists()

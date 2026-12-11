@@ -50,6 +50,15 @@ requires_sh = pytest.mark.skipif(
 )
 
 
+def pytest_xdist_auto_num_workers(config):
+    """Cap ``-n auto``: heavy git/sh e2e starve each other on wide/thermal hosts.
+
+    This firstresult hook shadows xdist's ``PYTEST_XDIST_AUTO_NUM_WORKERS``;
+    use an explicit ``-n N`` to override the cap.
+    """
+    return min(os.cpu_count() or 1, 4)
+
+
 def _ignore_dir(_dir, names):
     return [n for n in names if n in _IGNORE]
 

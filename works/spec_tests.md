@@ -46,8 +46,8 @@ dogfood-артефакты репозитория.
    чекауте; см. §8.3).
 2. Никаких внешних сервисов и сети: «remote» — это локальный bare-репозиторий (файловый
    путь). Branch protection эмулируется `pre-receive`-хуком на bare (CE-4).
-3. Продукт остаётся на стеке `git + POSIX sh + stdlib Python`. pytest/ruff — только
-   dev-зависимости тестовой инфраструктуры, в kit не попадают.
+3. Продукт остаётся на стеке `git + POSIX sh + stdlib Python`. pytest, pytest-xdist и
+   ruff — только dev-зависимости тестовой инфраструктуры, в kit не попадают.
 4. Каждый тест несёт ID из матрицы (§6) в docstring/комментарии — трассировка
    «тест → rab» обязательна.
 5. Тесты не создают каталогов `/_t*/` (легаси-самотесты, `.gitignore`) — только `tmp_path`.
@@ -115,8 +115,9 @@ T6.1 непрерывна и пишет тесты раньше фиксов. М
 затем селектор `-m` убирается вовсе. Красный тест вне `STAGES` CI не ломает; попадание
 стадии в `STAGES` = обязательство зелёного.
 
-Локально: `uv run pytest` — всё (включая ожидаемо-красные будущих стадий);
-`uv run pytest -m "<включённые стадии>"` — минимум для PR.
+Локально: `uv run pytest` — всё (включая ожидаемо-красные будущих стадий), по умолчанию
+параллельно через `pytest-xdist` (`-n auto`, но не более 4 воркеров); `uv run pytest -n0` —
+последовательно для отладки; `uv run pytest -m "<включённые стадии>"` — минимум для PR.
 
 ## 5. Структура `tests/`
 
@@ -155,7 +156,7 @@ tests/
 | STA-3 | 0 | §13/Ф4 | `uv run ruff check .` — зеркало CI-шага |
 | STA-4 | 0 | §2, §3 | stdlib-only: AST-скан импортов `kit/**/*.py` ⊆ `sys.stdlib_module_names` — фиксирует «только git + sh + stdlib» |
 | STA-5 | 0 | §13/Ф4 | Ни одного `\r` в закоммиченных sh-файлах (git ls-files) — защита Windows-CI |
-| STA-6 | 0 | §2 | Контракт окружения: `.python-version` == 3.12; pyproject имеет dev-группу pytest+ruff; нет `requirements.txt` |
+| STA-6 | 0 | §2 | Контракт окружения: `.python-version` == 3.12; pyproject имеет dev-группу pytest+pytest-xdist+ruff; нет `requirements.txt` |
 | STA-7 | 0 | §13/Ф4 | shellcheck (пропуск с причиной, если бинарника нет; в CI ubuntu ставится) — чистый прогон или явный `.shellcheckrc`-список exclude |
 | STA-8 | 3 | §14, spec_i18n §4.1 | Кириллица-скан en-набора пуст: `[А-Яа-яЁё]` отсутствует в install.sh, AGENTS-BLOCK.md, kit/metronome, kit/hooks, kit/tools, kit/docs/en, kit/templates/en (портативный grep-вариант из spec_i18n) |
 
