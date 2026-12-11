@@ -252,14 +252,21 @@
 - ✅ **Честный контракт `--json` при отказе.** JSON гарантирован только при rc 0;
   `spec_cli` §3.4/§5.2 требует сначала проверять rc.
 
+**Закрыто в проходе «ускорение e2e» (2026-12-11):**
+
+- ✅ **Параллельный pytest по умолчанию.** `pytest-xdist` в dev-группе,
+  `addopts = "-ra -n auto"`, но не больше 4 воркеров через
+  `pytest_xdist_auto_num_workers`; последовательный режим — `pytest -n0`. Полный
+  прогон на 8 ядрах: 335 с → ~86–88 с, те же 100 passed / 2 skipped. `STA-6`
+  фиксирует наличие xdist в dev-группе.
+
 **Осталось:**
 
 1. **Опционально / осознанно отклонить.** T4.2 verdict hook — отклонить
    (advisory); router ≤15 строк — косметика. Новые изменения = код + тест.
-2. **Дальнейшая оптимизация (по надобности).** Тяжёлые e2e (`test_cli_cycle`)
-   доминируют по времени; при желании — сжать recurring-блок (косметика).
-3. **Дальше (на выбор владельца):** (a) **фича** — внешний рендер поверх
-   `board --json`; (b) **косметика** — router/T4.2; (c) e2e — п.2.
+2. **Дальше (на выбор владельца):** (a) **фича** — внешний рендер поверх
+   `board --json`; (b) **косметика** — router/T4.2; (c) **A2A-сценарии** —
+   дизайн/контракт по `DESIGN.md` §8.
 
 **Доказано на уровне CLI (v0.2.2):** обещание «M агентов» — раньше только слой
 `claim.py`; теперь `tests/test_cli_cycle.py` (`md1`/`md2`/`md3`).
@@ -296,6 +303,11 @@
   тянет теги (`fetch-depth: 0`) — от этого зависит `REL-2`.
 - На Termux полный pytest может превышать 60-секундные таймауты отдельных тестов;
   это флейк окружения, а не продуктовый дефект (повтор одиночного теста проходит).
+- `pytest` по умолчанию параллелен (`pytest-xdist`, `-n auto` с кэпом 4 воркера);
+  `-n0` возвращает последовательный режим для отладки. Каждый воркер держит свой
+  session-кэш установки, e2e изолированы `tmp_path`; на 8 ядрах полный прогон —
+  ~86–88 с против 335 с последовательно. Кэп 4 появился после реальных таймаутов
+  git/sh при 8 воркерах на Termux; на shared CI при флейке откатиться на `-n 2`/`-n0`.
 - `/_t*/` убран из `.gitignore`; `CORE.md` не содержит host-specific строк.
 - `board` — read-only обзор волны (без сети); запись состояния и реестр остаются
   за `task`/`verdict`/`merge`. Вердикт показывается как `[approved]` / `[rejected]`;
@@ -322,8 +334,9 @@
 uv sync --dev                 # либо просто `uv run …` создаст .venv
 
 # тесты — путь к venv зависит от ОС (этот хост — Windows/Git Bash):
-.venv/Scripts/pytest.exe -q   # Windows / Git Bash
+.venv/Scripts/pytest.exe -q   # Windows / Git Bash; по умолчанию -n auto
 # .venv/bin/pytest -q         # POSIX
+.venv/Scripts/pytest.exe -q -n0   # последовательно, для отладки
 # паритет en/ru
 .venv/Scripts/python.exe tests/parity.py --root .   # (на POSIX: .venv/bin/python)
 # синтаксис
@@ -335,7 +348,7 @@ sh -n install.sh && dash -n install.sh && sh -n kit/metronome
 # синхронизация dogfood после правок kit/
 sh install.sh update .
 # shellcheck (opt-in)
-METRONOME_SHELLCHECK=1 .venv/Scripts/pytest.exe -q tests/test_static.py::test_sta7_shellcheck
+METRONOME_SHELLCHECK=1 .venv/Scripts/pytest.exe -q -n0 tests/test_static.py::test_sta7_shellcheck
 # push (remote origin = https://github.com/Ilz84/metronome; на этом хосте HTTPS
 # не имеет credentials — используем SSH-URL, не меняя origin)
 git push git@github.com:Ilz84/metronome.git main && git fetch origin
@@ -344,10 +357,10 @@ git push git@github.com:Ilz84/metronome.git main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-11, коммит `43e76d6`, запушен):**
-`pytest` — 100 passed, 2 skipped (335.00 с; скипы: opt-in T4.2 и shellcheck).
-`parity.py` — ok; `sh -n`/`dash -n` (install.sh + kit/metronome) — rc 0;
-`py_compile kit/tools/claim.py` — rc 0; `git diff --check` — rc 0; `ruff` — проходит
+**Последняя проверка (2026-12-11, проход «ускорение e2e», коммит `cda2d5c`, запушен):**
+`pytest` (default `-n auto`, кэп 4) — 100 passed, 2 skipped (86.36 с; скипы: opt-in
+T4.2 и shellcheck). Два предыдущих прогона с кэпом — 87.56 и 85.49 с. `-n0
+tests/test_static.py` — 8 passed, 1 skipped. `ruff check .` — ok; `git diff --check` — rc 0.
 в общем прогоне (STA-3). `doctor` — READY (`v0.2.2 profile=full lang=ru`).
 `board` — `demo/t1 [approved]`, `verdicts: 1 approved, 0 rejected, 0 pending`;
 `board --json` парсится как JSON (волны, счётчики, claims, next). Кириллицы в
@@ -361,8 +374,9 @@ DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` 
 - Не удалять `.metronome/state/` и `config/device` при отладке; не коммитить `.venv`,
   `__pycache__`, `state/`, `config/device`.
 - Не менять URL/credential helper git без просьбы владельца. Реальный remote
-  `origin` — HTTPS (`https://github.com/Ilz84/metronome`); push: `git push origin main`.
-  Прежняя строка про «push только по ssh» устарела.
+  `origin` — HTTPS (`https://github.com/Ilz84/metronome`); на этом хосте у HTTPS
+  нет credentials, поэтому push идёт через SSH-URL
+  `git push git@github.com:Ilz84/metronome.git main` (см. §6), сам `origin` не меняем.
 - Секретов в изменениях нет.
 
 ## 8. Обновление этого файла
