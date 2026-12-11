@@ -65,7 +65,9 @@ metronome task take <task-id>
 
 The CLI prints the result (`CLAIMED | TAKEN_OVER | HELD_BY_OTHER | CONTENDED`) and
 a `next:` line - the ready next command. Other operations -
-`metronome task heartbeat|release|list`.
+`metronome task heartbeat|release|list`. For a machine-readable overview of
+waves, tasks and cached claims use `metronome board --json` (pure JSON; the next
+action is its `next` field).
 
 ### 3b. Low-level path (reference)
 

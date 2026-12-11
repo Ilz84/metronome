@@ -6,6 +6,15 @@
 
 ## Unreleased
 
+### Добавлено
+
+- **Машинный дашборд.** `metronome board --json` печатает чистый JSON-снимок
+  работы: `version`/`profile`/`lang`, волны с задачами (`approved`, `rejected`,
+  `pending`, `claimed`, `open`, owner/branch claim'а), сводные счётчики,
+  кэш claim'ов (`full`) и `next`. Это единственное исключение из правила
+  «последняя строка — `next:`»: машиночитаемый вывод содержит действие в поле
+  `next`, а не отдельной строкой. Доказательство — `BRD-6`, `BRD-7`.
+
 ### Исправлено
 
 - **CI.** Джоб `test` теперь тянет теги (`actions/checkout` с `fetch-depth: 0`):

@@ -6,6 +6,8 @@ device, hooks or network. Markers follow the file's CLI peers (stage2).
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from conftest import read_text, requires_sh
@@ -140,3 +142,89 @@ def test_start_includes_board_line(target_repo, install, run_metronome, write_fi
     board_lines = [ln for ln in start.stdout.splitlines() if ln.startswith("board:")]
     assert board_lines, start.stdout
     assert "task(s)" in board_lines[0]
+
+
+def _json_board(repo, run_metronome):
+    res = run_metronome(repo, ["board", "--json"])
+    assert res.returncode == 0, res.stderr
+    assert not _has_next_line(res.stdout), res.stdout
+    return json.loads(res.stdout)
+
+
+@pytest.mark.stage2
+def test_board_json_empty(target_repo, install, run_metronome):
+    """BRD-6: --json is a pure, parseable dashboard even with no cards."""
+    repo = target_repo("board-json-empty")
+    assert install(repo).returncode == 0
+
+    data = _json_board(repo, run_metronome)
+    assert data["version"]
+    assert data["profile"] == "standard"
+    assert data["waves"] == []
+    assert data["summary"] == {
+        "waves": 0, "tasks": 0, "verdicts": 0, "approved": 0,
+        "rejected": 0, "pending": 0, "claimed": 0, "open": 0,
+    }
+    assert data["claims"] is None
+    assert "task new" in data["next"]
+
+
+@pytest.mark.stage2
+def test_board_json_reports_all_states(bare_remote, git_cmd, install, write_file,
+                                       run_metronome):
+    """BRD-7: approved/rejected/pending/claimed/open + counts + claim details."""
+    remote = bare_remote("board-json")
+    repo = remote.clone("a")
+    res = install(repo, "profile=full")
+    assert res.returncode == 0, res.stderr
+    write_file(repo, ".metronome/PROJECT.md", "# Project\n\nMY REAL SPEC\n")
+    write_file(repo, ".metronome/config/device", "id=dev-01\nemail=a@b\n")
+
+    tids = ("t1", "t2", "t3", "t4", "t5")
+    for tid in tids:
+        new = run_metronome(repo, ["task", "new", tid, "--wave", "w1", "--zone", "src/a"])
+        assert new.returncode == 0, new.stderr
+    assert git_cmd(repo, "add", "-A").returncode == 0
+    assert git_cmd(repo, "commit", "-m", "cards").returncode == 0
+    assert git_cmd(repo, "push", "-u", "origin", "main").returncode == 0
+
+    for tid in ("t1", "t2", "t3"):
+        verdict = run_metronome(repo, ["verdict", "new", tid, "--role", "oracle"])
+        assert verdict.returncode == 0, verdict.stderr
+
+    for tid, decision in (("t1", "**APPROVE** - ok"), ("t2", "**REJECT** - no")):
+        path = repo / "agents" / "w1" / "verdicts" / f"{tid}.md"
+        path.write_text(
+            read_text(path).replace("**APPROVE** | **REJECT**", decision),
+            encoding="utf-8", newline="\n",
+        )
+
+    take = run_metronome(repo, ["task", "take", "t4"])
+    assert take.returncode == 0, take.stderr
+
+    data = _json_board(repo, run_metronome)
+    tasks = {t["id"]: t for wave in data["waves"] for t in wave["tasks"]}
+    assert {tid: t["state"] for tid, t in tasks.items()} == {
+        "t1": "approved", "t2": "rejected", "t3": "pending",
+        "t4": "claimed", "t5": "open",
+    }
+    assert tasks["t4"]["claim"] == "mine"
+    assert tasks["t4"]["branch"] == "agent/dev-01/t4"
+    assert data["summary"] == {
+        "waves": 1, "tasks": 5, "verdicts": 3, "approved": 1,
+        "rejected": 1, "pending": 1, "claimed": 1, "open": 1,
+    }
+    assert data["claims"]["mine"] == 1
+    assert data["claims"]["other"] == 0
+    assert "take an open task" in data["next"]
+
+
+@pytest.mark.stage2
+def test_board_rejects_unknown_flag(target_repo, install, run_metronome):
+    """BRD-8: board flags are explicit; an unknown flag is a usage error."""
+    repo = target_repo("board-flag")
+    assert install(repo).returncode == 0
+
+    res = run_metronome(repo, ["board", "--xml"])
+    assert res.returncode == 64
+    assert "unknown argument" in res.stderr

@@ -60,7 +60,9 @@ metronome task take <task-id>
 
 CLI печатает результат (`CLAIMED | TAKEN_OVER | HELD_BY_OTHER | CONTENDED`) и
 строку `next:` — готовую следующую команду. Прочие операции —
-`metronome task heartbeat|release|list`.
+`metronome task heartbeat|release|list`. Машиночитаемый обзор волн, задач и
+кэша claim'ов — `metronome board --json` (чистый JSON; следующее действие — в
+поле `next`).
 
 ### 3b. Низкоуровневый путь (справка)
 

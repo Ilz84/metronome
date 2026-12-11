@@ -76,3 +76,4 @@ until the next merge. Do not hardcode numbers. If gates fail, fix them in the sa
 - `.metronome/docs/<lang>/COORDINATION.md` - registry and merge serialization (`full`).
 - `.metronome/core/templates/{task-card,verdict}.md` - process templates (`standard`/`full`).
 - `metronome board` - read-only wave board (tasks/verdicts/claims); pick the next action.
+  `metronome board --json` - the same snapshot as pure JSON for dashboards/scripts.
