@@ -6,16 +6,26 @@
 
 ## Unreleased
 
+## 0.2.3 — 2026-12-13
+
+Релиз дашборда и дисциплины бюджета: машинный срез `board --json` получил
+внешний рендер и локальный сервер; router-блок сокращён до 15 строк и взят под
+страж. Четыре волны (`r1`, `d1`, `f1`, `s1`), каждая с независимым oracle-вердиктом.
+
 ### Добавлено
 
-- **Статичный HTML-дашборд.** `kit/tools/dashboard.py` (устанавливается в
-  `.metronome/core/tools/` при profile=full, рядом с `claim.py`) рендерит снимок
-  `metronome board --json` в самодостаточный HTML: инлайн-CSS, без JS/сети/портов;
-  вход — автовызов CLI, `--json-file`, stdin или явный `--metronome PATH` (без
-  чтения stdin); все JSON-строки экранируются (`html.escape`). Вывод: stdout при
-  rc 0 — чистый HTML (то же документированное исключение, что у `board --json`),
-  режим `--out` печатает `WROTE <path>` и `next:`. Доказательство —
-  `tests/test_dashboard.py` (DASH-1..5).
+- **Статичный HTML-дашборд и его сервер.** `kit/tools/dashboard.py` рендерит
+  снимок `board --json` в self-contained HTML (full-профиль устанавливает его в
+  `core/tools/`): вход `--json-file`, piped stdin (пустой — фолбэк в CLI), автовызов
+  CLI или явный `--metronome PATH` (без чтения stdin). Режим `--serve` поднимает
+  stdlib-сервер только на 127.0.0.1 (loopback, `--port`, 0 — эфемерный), каждый
+  запрос перерендеривает свежий снимок; остальные пути — 404, ошибка источника —
+  500 с причиной без трейсбека; stdout при старте `SERVING <url>` + `next:`;
+  `--serve` несовместим с `--out`; `--port` вне 0–65535 — usage error rc 2.
+  В stdout без `--out` при rc 0 — чистый HTML (то же документированное
+  исключение); с `--out` — файл + `WROTE <path>` + финальная строка `next:`.
+  Весь контент экранируется (`html.escape`). Доказательство —
+  `DASH-1..6b` в `tests/test_dashboard.py`.
 
 - **Страж бюджета router-блока.** `tests/test_static.py::test_sta10_agent_block_budget`
   (STA-10): `AGENTS-BLOCK.md` и `AGENTS-BLOCK.ru.md` — не больше 15 строк. Критерий
@@ -42,17 +52,6 @@
   единственное исключение из правила «последняя строка — `next:`»: машиночитаемый
   вывод содержит действие в поле `next`, а не отдельной строкой. Доказательство —
   `BRD-6`, `BRD-7`.
-
-- **Статичный HTML-дашборд и его сервер.** `kit/tools/dashboard.py` рендерит
-  снимок `board --json` в self-contained HTML (full-профиль устанавливает его в
-  `core/tools/`): вход `--json-file`, piped stdin (пустой — фолбэк в CLI), автовызов
-  CLI или явный `--metronome PATH` (без чтения stdin). Режим `--serve` поднимает
-  stdlib-сервер только на 127.0.0.1 (loopback, `--port`, 0 — эфемерный), каждый
-  запрос перерендеривает свежий снимок; остальные пути — 404, ошибка источника —
-  500 с причиной без трейсбека; stdout при старте `SERVING <url>` + `next:`;
-  `--serve` несовместим с `--out`. В stdout без `--out` при rc 0 — чистый HTML
-  (то же документированное исключение). Доказательство — `DASH-1..6b` в
-  `tests/test_dashboard.py`.
 
 - **Человеческий агрегат решений.** `metronome board` и `metronome start` при
   наличии вердиктов печатают строку `verdicts: A approved, R rejected, P pending`
@@ -96,6 +95,39 @@
   Hard rules/специфика и Never объединены в компактные пункты. Профильная секция
   `metronome:profile-process` и все пути сохранены (`PROF-1/2`, `DOC-1`, parity en/ru).
   Установщик (install.sh) не менялся; закрывает цель rab §13/Ф1.2 (T3.2).
+
+### Diff управляемого блока `AGENTS.md`
+
+```diff
+-<!-- metronome:begin v0.2.2 -->
++<!-- metronome:begin v0.2.3 -->
+ <!-- Управляемый блок metronome. Не редактируй вручную; обновляй ядро через установленный CLI или kit. -->
+
+ # AGENTS.md — маршрутизатор агента
+
+-**Первый шаг:** выполни `.metronome/metronome start` и следуй его выводу. Он печатает
+-текущее состояние и следующую команду (`next:`); доки читай только по его указанию.
+-
+-- Если `.metronome/metronome start` вернул `NOT_READY` — выполни `.metronome/metronome doctor`,
+-  устрани блокеры и не начинай работу до `READY`.
+-
+-- Жёсткие правила: `.metronome/core/CORE.md`
+-- Специфика проекта (команды, врата, горячие файлы): `.metronome/PROJECT.md`
++**Первый шаг:** выполни `.metronome/metronome start` и следуй его выводу (`next:`); при
++`NOT_READY` выполни `.metronome/metronome doctor` и не начинай работу до `READY`.
++
++- Жёсткие правила: `.metronome/core/CORE.md`; специфика (команды, врата, горячие файлы):
++  `.metronome/PROJECT.md`
+ - Протокол процесса: карточки задач, волны и рекомендательные вердикты — см.
+   `.metronome/core/CORE.md` и `.metronome/PROJECT.md`.
+-
+ - Никогда: `force-push`; удаление защищённых веток; коммит секретов и личных
+   конфигов; правка горячих файлов не Оркестратором.
+ <!-- metronome:end -->
+```
+
+Блок сокращён с 20 до 15 строк; `lite` по-прежнему не получает секцию
+`metronome:profile-process`. Страж бюджета — STA-10 (`tests/test_static.py`).
 
 ## 0.2.2 — 2026-12-11
 

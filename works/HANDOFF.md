@@ -41,6 +41,11 @@
 
 ## 3. Текущее состояние
 
+**v0.2.3 (2026-12-13) — релиз по явному решению владельца:** router ≤15 строк
+(волна r1), внешний рендер дашборда (d1), follow-up + STA-10 (f1), `--serve`
+(s1) упакованы в релизную секцию CHANGELOG с реальным diff управляемого блока;
+тег `v0.2.3` — на merge-коммите волны r23.
+
 Волны 0–6 структурно закрыты, но не все их критерии выполнены; остатки перечислены
 в §5. Приёмка T6.2 была самоприёмкой, поэтому следующие шаги начинаются с
 восстановления доверия к релизу и с реального прогона методологии.
@@ -336,16 +341,23 @@
 
 **Осталось:**
 
-1. **Релиз v0.2.3** — на решение владельца: `Unreleased` уже содержит router
-   ≤15, внешний рендер, страж STA-10 и `--serve`.
-2. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
+1. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
    `works/spec_a2a.md` (не дизайн).
-3. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
-4. **Follow-up (мелочи, не приоритет):** матрица STA в `works/spec_tests.md`
+2. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
+3. **Follow-up (мелочи, не приоритет):** матрица STA в `works/spec_tests.md`
    не знает STA-9/STA-10 и цитирует старую CI-команду `py_compile`
    (спека/CI/тест — три формулировки); CI `kit/tools/*.py` vs STA-2
    `kit/**/*.py` (сегодня эквивалентно); P3-хвосты вердикта s1
    (слабые ассерты DASH, неточность «urllib» в карточке s1, HEAD/POST → 501).
+
+**Закрыто в волне «release v0.2.3» (2026-12-13, волна r23):**
+
+- ✅ **Релиз по явному решению владельца.** `VERSION` → 0.2.3; `CHANGELOG.md` —
+  секция `0.2.3` (два пункта про дашборд консолидированы в один «Статичный
+  HTML-дашборд и его сервер», DASH-1..6b) с diff управляемого блока 20→15 строк
+  (REL-1). Dogfood: manifest version=0.2.3, маркер блока `metronome:begin v0.2.3`.
+  Тег `v0.2.3` ставится на merge-коммит волны после merge и пушится владельцем
+  (`release-check` запустится от тега); врата REL-1/REL-2/STA-9/DOG-1 зелёные.
 
 **Закрыто в проходе «follow-up d1 + страж ≤15» (2026-12-13, волна f1):**
 
@@ -466,18 +478,19 @@ git push origin main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-13, проход «дашборд --serve», merge `78f822a`):**
-`pytest` (default `-n auto`, кэп 4) на финальном коммите ветки `7108b6f` —
-109 passed, 2 skipped (~229 с; скипы: opt-in T4.2 и shellcheck; 107 +
-DASH-6/6b). `tests/parity.py --root .` — ok; `sh -n install.sh &&
-dash -n install.sh && sh -n kit/metronome`, `py_compile kit/tools/dashboard.py`
-— rc 0; `ruff check .` — ok; `doctor` — READY (`v0.2.2 profile=full lang=ru`,
-warn registry offline — известный офлайн-фактор). Oracle APPROVE с живыми
-пробами (`agents/dashboard/verdicts/s1.md`, финальный SHA `7108b6f`): оба P2
-закрыты фикс-коммитом (точная причина в теле 500; порт 0–65535), merge-гейт
-`78f822a` (patch-id-сверка пройдена, push в origin из самого merge).
-Предыдущая проверка (2026-12-13, «follow-up d1 + страж ≤15», merge `180418a`):
-107 passed, 2 skipped (211.88 с); oracle APPROVE без блокеров.
+**Последняя проверка (2026-12-13, волна «release v0.2.3», коммит `638abe1`):**
+`pytest` (default `-n auto`, кэп 4) — 109 passed, 2 skipped (257.45 с; скипы:
+opt-in T4.2 и shellcheck). Релизные врата `-n0`: REL-1, REL-2, DOG-1/2, STA-9,
+STA-10 — 13 passed, 1 skip. `tests/parity.py --root .` — ok; `sh -n install.sh &&
+dash -n install.sh && sh -n kit/metronome` — rc 0; `ruff check .` — ok; `doctor` —
+READY (`v0.2.3 profile=full lang=ru`, warn registry offline — известный
+офлайн-фактор); `git diff --check` — rc 0. Dogfood: manifest `version=0.2.3`,
+маркер блока `metronome:begin v0.2.3`; блок AGENTS.md совпадает с
+`AGENTS-BLOCK.ru.md` минус 2 строки-маркера. Oracle REJECT (P1: fence «Diff
+управляемого блока» не был реальным дифом) — перегенерирован из
+`git show a4305ed:AGENTS.md`; версия в fence обновлена, склейка строк показана.
+Предыдущая проверка (2026-12-13, «дашборд --serve», merge `78f822a`):
+109 passed, 2 skipped (~229 с); oracle APPROVE с живыми пробами (`s1.md`).
 
 ## 7. Ограничения работы
 
