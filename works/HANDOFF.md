@@ -309,7 +309,9 @@
   Hard rules/специфика и Never — компактные пункты; профильная секция
   `metronome:profile-process` сохранена (PROF-1/2), parity en/ru и DOC-1 зелёные.
   install.sh/kit/ не менялись. Доказательство: `wc -l` = 15/15, полный прогон
-  тестов, `sh install.sh update .` — dogfood-блок синхронизирован.
+  тестов, `sh install.sh update .` — dogfood-блок синхронизирован. Независимый
+  oracle-вердикт APPROVE (`agents/router/verdicts/r1.md`, SHA `1f44e09`);
+  merge `68cea6b` (squash `24ea78d`), ветка удалена, claim снят.
 
 **Доказано на уровне CLI (v0.2.2):** обещание «M агентов» — раньше только слой
 `claim.py`; теперь `tests/test_cli_cycle.py` (`md1`/`md2`/`md3`).
@@ -318,7 +320,8 @@
 
 - **Единый дашборд проекта.** Машинный срез уже есть: `board --json` отдаёт волны,
   задачи, состояния, счётчики и claims; человеческая разбивка вердиктов добавлена.
-  Возможное продолжение — внешний рендер поверх этого JSON.
+  Возможное продолжение — внешний рендер поверх этого JSON. **Выбран владельцем
+  как этап 2 плана 2026-12-13** (см. §4), поэтому в бэклоге больше не «не приоритет».
 - **A2A-сценарии (бэклог, не приоритет).** Контракт и trust-модель готовы —
   `works/spec_a2a.md`; реализация (адаптер, auth, push, тесты) — отдельный проход.
   A2A не заменяет git-дисциплину, claim, вердикты и merge.
@@ -407,14 +410,17 @@ git push git@github.com:Ilz84/metronome.git main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-11, проход «A2A contract», docs-only, коммит `74e8c5d`, запушен):**
-`pytest` (default `-n auto`, кэп 4) — 101 passed, 2 skipped (135.31 с; скипы:
-opt-in T4.2 и shellcheck). `tests/parity.py --root .` — ok; `git diff --check` —
-rc 0; `doctor` — READY (`v0.2.2 profile=full lang=ru`). `kit/` и `.metronome/`
-не тронуты; кода, SDK и сетевых тестов нет. Oracle gate: PASS (B1–B3 закрыты:
-advisory remote verdict, pinned Agent Card, metadata как claims).
-Предыдущий проход «точный merge» (`8d84f9d`) — 101 passed, 2 skipped (90.93 с),
-focused 11 passed; oracle PASS.
+**Последняя проверка (2026-12-13, проход «router ≤15 строк», коммит `68cea6b`, запушен):**
+`pytest` (default `-n auto`, кэп 4) — 101 passed, 2 skipped (173.64 с; скипы:
+opt-in T4.2 и shellcheck). `tests/parity.py --root .` — ok; `sh -n install.sh &&
+dash -n install.sh && sh -n kit/metronome` и `py_compile kit/tools/claim.py` — rc 0;
+`git diff --check` — rc 0; `doctor` — READY (`v0.2.2 profile=full lang=ru`, warn
+registry offline — известный офлайн-фактор). Smoke lite/standard во временных репо —
+профильная секция и первый хоп честны. Независимый oracle APPROVE
+(`agents/router/verdicts/r1.md`, проверенный SHA `1f44e09`); merge-гейт `68cea6b`
+(patch-id-сверка пройдена, push в origin из самого merge).
+Предыдущая проверка (2026-12-11, «A2A contract», docs-only, `74e8c5d`):
+101 passed, 2 skipped (135.31 с), parity ok, doctor READY; oracle PASS.
 
 ## 7. Ограничения работы
 
