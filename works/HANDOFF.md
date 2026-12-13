@@ -189,7 +189,7 @@
 
 **План владельца (2026-12-13):** этап 1 — router ≤15 строк; этап 2 — внешний рендер
 поверх `board --json`. A2A отложена; T4.2 отклонена. Git-политика: коммит + push
-каждого этапа через SSH-URL (§6).
+каждого этапа (§6; на win-main push работает через HTTPS origin с GCM — см. §7).
 
 Правило: **одна волна = карточка + вердикт другой роли + зелёные гейты + обновление
 этого файла.** Не начинай шаг N+1, пока шаг N не принят. Не переставляй шаги без
@@ -402,9 +402,11 @@ sh -n install.sh && dash -n install.sh && sh -n kit/metronome
 sh install.sh update .
 # shellcheck (opt-in)
 METRONOME_SHELLCHECK=1 .venv/Scripts/pytest.exe -q -n0 tests/test_static.py::test_sta7_shellcheck
-# push (remote origin = https://github.com/Ilz84/metronome; на этом хосте HTTPS
-# не имеет credentials — используем SSH-URL, не меняя origin)
-git push git@github.com:Ilz84/metronome.git main && git fetch origin
+# push (remote origin = https://github.com/Ilz84/metronome; на win-main у HTTPS
+# есть credentials через Git Credential Manager — push работает через origin.
+# SSH-URL ниже — запасной вариант для хостов без GCM; не меняет origin)
+git push origin main && git fetch origin
+# git push git@github.com:Ilz84/metronome.git main   # fallback: SSH-URL
 ```
 
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
@@ -430,9 +432,11 @@ registry offline — известный офлайн-фактор). Smoke lite/s
 - Не удалять `.metronome/state/` и `config/device` при отладке; не коммитить `.venv`,
   `__pycache__`, `state/`, `config/device`.
 - Не менять URL/credential helper git без просьбы владельца. Реальный remote
-  `origin` — HTTPS (`https://github.com/Ilz84/metronome`); на этом хосте у HTTPS
-  нет credentials, поэтому push идёт через SSH-URL
-  `git push git@github.com:Ilz84/metronome.git main` (см. §6), сам `origin` не меняем.
+  `origin` — HTTPS (`https://github.com/Ilz84/metronome`); на win-main push работает
+  через `origin` с Git Credential Manager (проверено 2026-12-13: merge-гейт и
+  `git push origin main` прошли без ручного ввода). SSH-ключ на win-main не настроен
+  (`git push git@github.com:…` → Permission denied); SSH-URL — запасной вариант для
+  других хостов. Сам `origin` не меняем.
 - Секретов в изменениях нет.
 
 ## 8. Обновление этого файла
