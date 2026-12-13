@@ -478,17 +478,22 @@ git push origin main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-13, волна «release v0.2.3», коммит `638abe1`):**
-`pytest` (default `-n auto`, кэп 4) — 109 passed, 2 skipped (257.45 с; скипы:
+**Последняя проверка (2026-12-13, релиз `v0.2.3`, тег на merge `f59ddfb`, запушен):**
+Релизная волна r23 (коммит `638abe1`, фикс `4862a01`, merge `f59ddfb`): `pytest`
+(default `-n auto`, кэп 4) на `638abe1` — 109 passed, 2 skipped (257.45 с; скипы:
 opt-in T4.2 и shellcheck). Релизные врата `-n0`: REL-1, REL-2, DOG-1/2, STA-9,
-STA-10 — 13 passed, 1 skip. `tests/parity.py --root .` — ok; `sh -n install.sh &&
-dash -n install.sh && sh -n kit/metronome` — rc 0; `ruff check .` — ok; `doctor` —
-READY (`v0.2.3 profile=full lang=ru`, warn registry offline — известный
-офлайн-фактор); `git diff --check` — rc 0. Dogfood: manifest `version=0.2.3`,
-маркер блока `metronome:begin v0.2.3`; блок AGENTS.md совпадает с
-`AGENTS-BLOCK.ru.md` минус 2 строки-маркера. Oracle REJECT (P1: fence «Diff
-управляемого блока» не был реальным дифом) — перегенерирован из
-`git show a4305ed:AGENTS.md`; версия в fence обновлена, склейка строк показана.
+STA-10 — 16 passed, 1 skip (на `4862a01`). `tests/parity.py --root .` — ok;
+`sh -n install.sh && dash -n install.sh && sh -n kit/metronome` — rc 0;
+`ruff check .` — ok; `doctor` — READY (`v0.2.3 profile=full lang=ru`, warn
+registry offline — известный офлайн-фактор); `git diff --check` — rc 0. Dogfood:
+manifest `version=0.2.3`, маркер блока `metronome:begin v0.2.3`; блок AGENTS.md
+совпадает с `AGENTS-BLOCK.ru.md` минус 2 строки-маркера. Oracle: REJECT (P1:
+fence «Diff управляемого блока» не был реальным дифом) → APPROVE attempt 2
+(`agents/release/verdicts/r23.md`, проверенный SHA `4862a01`; P3-хвосты — fence
+не байт-точный diff -u из-за `git diff --check`, §3-формулировка тега, «Never
+объединены» унаследовано, предложение REL-3 «fence == текущий блок» — в
+фоллоу-ап). Тег `v0.2.3` поставлен на merge-коммит `f59ddfb` и запушен;
+release-check запущен от тега.
 Предыдущая проверка (2026-12-13, «дашборд --serve», merge `78f822a`):
 109 passed, 2 skipped (~229 с); oracle APPROVE с живыми пробами (`s1.md`).
 
