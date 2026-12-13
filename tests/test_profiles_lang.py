@@ -44,7 +44,8 @@ def test_prof1_lite(target_repo, install, run_sh, install_sh, manifest_get):
                 "core/templates/PROJECT.md", "core/templates/device.sample",
                 "core/templates/protected", "docs/en/SETUP.md"):
         assert _exists(repo, rel), f"lite is missing {rel}"
-    for rel in ("core/tools/claim.py", "core/templates/task-card.md",
+    for rel in ("core/tools/claim.py", "core/tools/dashboard.py",
+                "core/templates/task-card.md",
                 "core/templates/verdict.md", "docs/en/METHODOLOGY.md", "docs/en/ROLES.md",
                 "docs/en/COORDINATION.md", "config/dev-ids.txt"):
         assert not _exists(repo, rel), f"lite must not ship {rel}"
@@ -65,7 +66,8 @@ def test_prof2_standard_default(target_repo, install, run_sh, install_sh, manife
     for rel in ("core/templates/task-card.md", "core/templates/verdict.md",
                 "docs/en/METHODOLOGY.md", "docs/en/ROLES.md"):
         assert _exists(repo, rel), f"standard is missing {rel}"
-    for rel in ("core/tools/claim.py", "docs/en/COORDINATION.md", "config/dev-ids.txt"):
+    for rel in ("core/tools/claim.py", "core/tools/dashboard.py",
+                "docs/en/COORDINATION.md", "config/dev-ids.txt"):
         assert not _exists(repo, rel), f"standard must not ship {rel}"
     assert not (repo / ".metronome/state/claims").exists()
     block = read_text(repo / "AGENTS.md").lower()
@@ -81,7 +83,8 @@ def test_prof3_full_registry(target_repo, install, run_sh, install_sh, manifest_
     repo = target_repo("full")
     assert install(repo, "profile=full").returncode == 0
     assert manifest_get(repo, "profile") == "full"
-    for rel in ("core/tools/claim.py", "docs/en/COORDINATION.md", "config/dev-ids.txt",
+    for rel in ("core/tools/claim.py", "core/tools/dashboard.py",
+                "docs/en/COORDINATION.md", "config/dev-ids.txt",
                 "core/templates/task-card.md", "core/templates/verdict.md"):
         assert _exists(repo, rel), f"full is missing {rel}"
     assert (repo / ".metronome/state/claims").is_dir()
@@ -113,11 +116,13 @@ def test_prof5_profile_switch_full_to_standard(target_repo, install, manifest_ge
     repo = target_repo("prof5")
     assert install(repo, "profile=full").returncode == 0
     assert _exists(repo, "core/tools/claim.py")
+    assert _exists(repo, "core/tools/dashboard.py")
     git_dummy = read_text(repo / ".metronome/config/dev-ids.txt")
     res = install(repo, "profile=standard")
     assert res.returncode == 0, res.stderr
     assert manifest_get(repo, "profile") == "standard"
     assert not _exists(repo, "core/tools/claim.py")
+    assert not _exists(repo, "core/tools/dashboard.py")
     assert _exists(repo, "config/dev-ids.txt"), "user-owned dev-ids must remain"
     assert read_text(repo / ".metronome/config/dev-ids.txt") == git_dummy
     assert install(repo).returncode == 0

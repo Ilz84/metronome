@@ -422,6 +422,7 @@ build_stage() {
     if [ "$profile" = full ]; then
         mkdir -p "$_stage_abs/core/tools"
         cp "$KIT_SRC/tools/claim.py" "$_stage_abs/core/tools/claim.py"
+        cp "$KIT_SRC/tools/dashboard.py" "$_stage_abs/core/tools/dashboard.py"
     fi
 
     cp "$KIT_SRC/docs/$lang/CORE.md" "$_stage_abs/core/CORE.md"

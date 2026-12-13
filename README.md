@@ -83,6 +83,7 @@ metronome/                 # этот репозиторий (распростр
     .gitignore             # /config/device, /state/
     hooks/{pre-push,prepare-commit-msg}   # -> core/hooks/
     tools/claim.py         # опциональный хелпер реестра (stdlib) -> core/tools/
+    tools/dashboard.py     # статичный HTML-дашборд из board --json (stdlib) -> core/tools/ (full)
     docs/en/{CORE,SETUP,METHODOLOGY,ROLES,COORDINATION}.md   # канон
     docs/ru/{CORE,SETUP,METHODOLOGY,ROLES,COORDINATION}.md   # перевод, тот же набор имён
     templates/en/{PROJECT.md,task-card.md,verdict.md,dev-ids.txt,device.sample,protected}
@@ -146,7 +147,12 @@ sh install.sh uninstall [target]
 установленных документов зависит от профиля — ядро объясняет это в `CORE.md`.
 
 `metronome board` даёт read-only обзор волны — задачи, вердикты, claims — без сети:
-удобно выбрать следующее действие.
+удобно выбрать следующее действие. Машинный срез — `metronome board --json` (чистый
+JSON при rc 0); внешний рендер поверх него — `python .metronome/core/tools/dashboard.py`
+(profile full): статичный HTML-снимок без сети, портов и JS — stdout или `--out FILE`
+(в режиме `--out` последняя строка — `next: open the dashboard…`, ей предшествует
+`WROTE <path>`). Вход: `--json-file`, piped stdin или автовызов CLI (пустой stdin —
+тоже автовызов).
 
 ## Снятие
 

@@ -8,6 +8,14 @@
 
 ### Добавлено
 
+- **Статичный HTML-дашборд.** `kit/tools/dashboard.py` (устанавливается в
+  `.metronome/core/tools/` при profile=full, рядом с `claim.py`) рендерит снимок
+  `metronome board --json` в самодостаточный HTML: инлайн-CSS, без JS/сети/портов;
+  вход — автовызов CLI, `--json-file` или stdin; все JSON-строки экранируются
+  (`html.escape`). Вывод: stdout при rc 0 — чистый HTML (то же документированное
+  исключение, что у `board --json`), режим `--out` печатает `WROTE <path>` и
+  `next:`. Доказательство — `tests/test_dashboard.py` (DASH-1..5).
+
 - **Контракт A2A (design-only).** `works/spec_a2a.md` фиксирует, как Agent2Agent
   v1.0 транспортирует иерархическую разработку, debate и удалённых специалистов,
   не заменяя git, карточки, claim, вердикты и merge. Роли/Agent Card, маппинг
