@@ -2,19 +2,14 @@
 
 # AGENTS.md — маршрутизатор агента
 
-**Первый шаг:** выполни `.metronome/metronome start` и следуй его выводу. Он печатает
-текущее состояние и следующую команду (`next:`); доки читай только по его указанию.
+**Первый шаг:** выполни `.metronome/metronome start` и следуй его выводу (`next:`); при
+`NOT_READY` выполни `.metronome/metronome doctor` и не начинай работу до `READY`.
 
-- Если `.metronome/metronome start` вернул `NOT_READY` — выполни `.metronome/metronome doctor`,
-  устрани блокеры и не начинай работу до `READY`.
-
-- Жёсткие правила: `.metronome/core/CORE.md`
-- Специфика проекта (команды, врата, горячие файлы): `.metronome/PROJECT.md`
-
+- Жёсткие правила: `.metronome/core/CORE.md`; специфика (команды, врата, горячие файлы):
+  `.metronome/PROJECT.md`
 <!-- metronome:profile-process -->
 - Протокол процесса: карточки задач, волны и рекомендательные вердикты — см.
   `.metronome/core/CORE.md` и `.metronome/PROJECT.md`.
 <!-- /metronome:profile-process -->
-
 - Никогда: `force-push`; удаление защищённых веток; коммит секретов и личных
   конфигов; правка горячих файлов не Оркестратором.

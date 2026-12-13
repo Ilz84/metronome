@@ -63,6 +63,14 @@
   ведёт к merge только при наличии approved, к разбору замечаний — при rejected,
   к заполнению решения — при pending. `tests/test_board.py::test_board_marks_verdict_decisions`.
 
+### Изменено
+
+- **Router-блок сокращён до 15 строк** (`AGENTS-BLOCK.md`, `AGENTS-BLOCK.ru.md`):
+  первый хоп сжат до «start → следуй `next:`, при `NOT_READY` — doctor»; правила
+  Hard rules/специфика и Never объединены в компактные пункты. Профильная секция
+  `metronome:profile-process` и все пути сохранены (`PROF-1/2`, `DOC-1`, parity en/ru).
+  Установщик (install.sh) не менялся; закрывающий цель rab §4/T3.2.
+
 ## 0.2.2 — 2026-12-11
 
 Релиз координации устройств: обещание «M агентов» доказано на уровне CLI.
