@@ -174,6 +174,29 @@
   при rc 0, при отказе потребитель сначала проверяет rc.
 - Доказательство — `BRD-2/3/4/5` в `tests/test_board.py`.
 
+Проход «внешний рендер дашборда» (2026-12-13, merge `326dfa8`):
+
+- `kit/tools/dashboard.py` — статичный HTML-рендер снимка `metronome board --json`
+  (stdlib-only, стиль `claim.py`): приоритет входа `--json-file` > piped stdin >
+  автовызов CLI (пустой stdin в неинтерактивной среде — тоже автовызов); rc
+  проверяется до парсинга (spec_cli §3.4/§5.2); валидация структуры (волны,
+  задачи, состояния, `tasks` как список); всё содержимое через `html.escape`.
+  Без `--out` при rc 0 stdout — чистый HTML (`dashboard.py > dashboard.html`
+  даёт валидный файл — то же документированное исключение, что у `--json`);
+  с `--out` — файл + `WROTE <path>` + финальная строка `next:`.
+- Устанавливается при `profile=full` в `.metronome/core/tools/dashboard.py`
+  (строка `cp` в `install.sh` build_stage рядом с `claim.py`); lite/standard
+  его не получают (PROF-1/2/3/5 расширены). Язык вывода — en.
+- Доказательство — `tests/test_dashboard.py` DASH-1..5 (рендер fixture с
+  claims `mine` и dev-id, rc-ветка через sh-шим с chmod 0o755 — CI ubuntu,
+  XSS-escaping, интеграция с установленным CLI, stdout-контракт) и
+  PROF-расширения в `tests/test_profiles_lang.py`.
+- Независимый oracle: REJECT → REJECT → APPROVE (3 попытки; вердикт
+  `agents/dashboard/verdicts/d1.md`): закрыты claim-колонка (dev-id владельца,
+  не только `mine`), фолбэк пустого stdin, exec-бит тест-шима под Linux,
+  fixture по точному контракту `board --json` (branch только у `mine`).
+
+
 Проход «A2A contract» (2026-12-11, docs-only):
 
 - `works/spec_a2a.md` — контракт A2A v1.0: роли, `metadata.metronome`, сценарии
@@ -296,11 +319,13 @@
 
 **Осталось:**
 
-1. **Внешний рендер поверх `board --json`** — выбран владельцем как следующий этап
-   (этап 2 плана 2026-12-13); отдельный проход, не стартовать до приёмки этой волны.
-2. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
+1. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
    `works/spec_a2a.md` (не дизайн).
-3. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
+2. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
+3. **Follow-up из волны d1 (мелочи, не приоритет):** ассерт на
+   `td.state-open` в DASH-1; упоминание явного `--metronome` в README;
+   `ci.yml` компилирует только `claim.py` (добавить `dashboard.py`);
+   dogfood-копия не отражена в зоне карточки.
 
 **Закрыто в проходе «router ≤15 строк» (2026-12-13):**
 
@@ -318,10 +343,9 @@
 
 **Идеи для разработки (бэклог, не приоритет):**
 
-- **Единый дашборд проекта.** Машинный срез уже есть: `board --json` отдаёт волны,
-  задачи, состояния, счётчики и claims; человеческая разбивка вердиктов добавлена.
-  Возможное продолжение — внешний рендер поверх этого JSON. **Выбран владельцем
-  как этап 2 плана 2026-12-13** (см. §4), поэтому в бэклоге больше не «не приоритет».
+- **Единый дашборд проекта.** Завершено: машинный срез (`board --json`) плюс
+  внешний рендер (`kit/tools/dashboard.py`, проход 2026-12-13). Возможное
+  продолжение — `dashboard --serve` (локальный HTTP-просмотр), follow-up.
 - **A2A-сценарии (бэклог, не приоритет).** Контракт и trust-модель готовы —
   `works/spec_a2a.md`; реализация (адаптер, auth, push, тесты) — отдельный проход.
   A2A не заменяет git-дисциплину, claim, вердикты и merge.
@@ -412,17 +436,19 @@ git push origin main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-13, проход «router ≤15 строк», коммит `68cea6b`, запушен):**
-`pytest` (default `-n auto`, кэп 4) — 101 passed, 2 skipped (173.64 с; скипы:
-opt-in T4.2 и shellcheck). `tests/parity.py --root .` — ok; `sh -n install.sh &&
-dash -n install.sh && sh -n kit/metronome` и `py_compile kit/tools/claim.py` — rc 0;
-`git diff --check` — rc 0; `doctor` — READY (`v0.2.2 profile=full lang=ru`, warn
-registry offline — известный офлайн-фактор). Smoke lite/standard во временных репо —
-профильная секция и первый хоп честны. Независимый oracle APPROVE
-(`agents/router/verdicts/r1.md`, проверенный SHA `1f44e09`); merge-гейт `68cea6b`
+**Последняя проверка (2026-12-13, проход «внешний рендер дашборда», merge `326dfa8`, запушен):**
+`pytest` (default `-n auto`, кэп 4) на финальном коммите ветки `72e6a94` —
+106 passed, 2 skipped (~205 с; скипы: opt-in T4.2 и shellcheck; 101 базовых +
+5 DASH). `tests/parity.py --root .` — ok; `sh -n install.sh && dash -n install.sh &&
+sh -n kit/metronome`, `py_compile kit/tools/dashboard.py` — rc 0; `ruff check .` —
+ok (после `sh install.sh update .`: ruff проверяет и dogfood-копию в
+`.metronome/core/tools/`); `git diff --check` — rc 0; `doctor` — READY (`v0.2.2
+profile=full lang=ru`, warn registry offline — известный офлайн-фактор). CI на
+`326dfa8` — success. Независимый oracle: REJECT → REJECT → APPROVE
+(`agents/dashboard/verdicts/d1.md`, проверенный SHA `72e6a94`); merge-гейт `326dfa8`
 (patch-id-сверка пройдена, push в origin из самого merge).
-Предыдущая проверка (2026-12-11, «A2A contract», docs-only, `74e8c5d`):
-101 passed, 2 skipped (135.31 с), parity ok, doctor READY; oracle PASS.
+Предыдущая проверка (2026-12-13, «router ≤15 строк», `68cea6b`): 101 passed,
+2 skipped (173.64 с), parity ok, doctor READY; oracle APPROVE.
 
 ## 7. Ограничения работы
 
