@@ -322,10 +322,20 @@
 1. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
    `works/spec_a2a.md` (не дизайн).
 2. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
-3. **Follow-up из волны d1 (мелочи, не приоритет):** ассерт на
-   `td.state-open` в DASH-1; упоминание явного `--metronome` в README;
-   `ci.yml` компилирует только `claim.py` (добавить `dashboard.py`);
-   dogfood-копия не отражена в зоне карточки.
+3. **Follow-up из волны f1 (мелочи, не приоритет):** матрица STA в
+   `works/spec_tests.md` не знает STA-9/STA-10 и цитирует старую CI-команду
+   `py_compile` (спека/CI/тест — три формулировки); CI `kit/tools/*.py` vs
+   STA-2 `kit/**/*.py` (сегодня эквивалентно).
+
+**Закрыто в проходе «follow-up d1 + страж ≤15» (2026-12-13, волна f1):**
+
+- ✅ **Хвосты вердикта d1 и страж r1.** CI-джоб `lint` компилирует
+  `kit/tools/*.py`; DASH-1 явно ассертит `<td class="state-open">`; README
+  документирует `--metronome PATH`; STA-10 — страж «AGENTS-BLOCK*.md ≤ 15
+  строк» (drift-проба оракула: 16-я строка красит тест). Продуктовый код
+  (kit/) не менялся. Независимый oracle APPROVE
+  (`agents/followup/verdicts/f1.md`, SHA `d759768`, замечания только P3);
+  merge `180418a` (squash `989eb73`), ветка удалена.
 
 **Закрыто в проходе «router ≤15 строк» (2026-12-13):**
 
@@ -436,19 +446,17 @@ git push origin main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-13, проход «внешний рендер дашборда», merge `326dfa8`, запушен):**
-`pytest` (default `-n auto`, кэп 4) на финальном коммите ветки `72e6a94` —
-106 passed, 2 skipped (~205 с; скипы: opt-in T4.2 и shellcheck; 101 базовых +
-5 DASH). `tests/parity.py --root .` — ok; `sh -n install.sh && dash -n install.sh &&
-sh -n kit/metronome`, `py_compile kit/tools/dashboard.py` — rc 0; `ruff check .` —
-ok (после `sh install.sh update .`: ruff проверяет и dogfood-копию в
-`.metronome/core/tools/`); `git diff --check` — rc 0; `doctor` — READY (`v0.2.2
-profile=full lang=ru`, warn registry offline — известный офлайн-фактор). CI на
-`326dfa8` — success. Независимый oracle: REJECT → REJECT → APPROVE
-(`agents/dashboard/verdicts/d1.md`, проверенный SHA `72e6a94`); merge-гейт `326dfa8`
+**Последняя проверка (2026-12-13, проход «follow-up d1 + страж ≤15», merge `180418a`):**
+`pytest` (default `-n auto`, кэп 4) на `d759768` — 107 passed, 2 skipped
+(211.88 с; скипы: opt-in T4.2 и shellcheck; 106 + STA-10). `tests/parity.py
+--root .` — ok; `sh -n install.sh && dash -n install.sh && sh -n kit/metronome` —
+rc 0; `ruff check .` — ok; `doctor` — READY (`v0.2.2 profile=full lang=ru`, warn
+registry offline — известный офлайн-фактор). Oracle APPROVE: subset-прогоны
+(14 passed/1 skip, docs-integrity 3 passed), drift-проба STA-10 (16 строк → fail),
+живая проба `--metronome` (мусор в stdin → rc 0, HTML). Merge-гейт `180418a`
 (patch-id-сверка пройдена, push в origin из самого merge).
-Предыдущая проверка (2026-12-13, «router ≤15 строк», `68cea6b`): 101 passed,
-2 skipped (173.64 с), parity ok, doctor READY; oracle APPROVE.
+Предыдущая проверка (2026-12-13, «внешний рендер дашборда», merge `326dfa8`):
+106 passed, 2 skipped (~205 с), CI success; oracle REJECT→REJECT→APPROVE.
 
 ## 7. Ограничения работы
 

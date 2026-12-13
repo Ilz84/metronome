@@ -11,10 +11,17 @@
 - **Статичный HTML-дашборд.** `kit/tools/dashboard.py` (устанавливается в
   `.metronome/core/tools/` при profile=full, рядом с `claim.py`) рендерит снимок
   `metronome board --json` в самодостаточный HTML: инлайн-CSS, без JS/сети/портов;
-  вход — автовызов CLI, `--json-file` или stdin; все JSON-строки экранируются
-  (`html.escape`). Вывод: stdout при rc 0 — чистый HTML (то же документированное
-  исключение, что у `board --json`), режим `--out` печатает `WROTE <path>` и
-  `next:`. Доказательство — `tests/test_dashboard.py` (DASH-1..5).
+  вход — автовызов CLI, `--json-file`, stdin или явный `--metronome PATH` (без
+  чтения stdin); все JSON-строки экранируются (`html.escape`). Вывод: stdout при
+  rc 0 — чистый HTML (то же документированное исключение, что у `board --json`),
+  режим `--out` печатает `WROTE <path>` и `next:`. Доказательство —
+  `tests/test_dashboard.py` (DASH-1..5).
+
+- **Страж бюджета router-блока.** `tests/test_static.py::test_sta10_agent_block_budget`
+  (STA-10): `AGENTS-BLOCK.md` и `AGENTS-BLOCK.ru.md` — не больше 15 строк. Критерий
+  «≤15» уже однажды незаметно дрейфовал до 20 (`works/rab_reconcile.md`); теперь
+  рост блока красит тест. Попутно: CI-джоб `lint` компилирует все `kit/tools/*.py`
+  (был только `claim.py`).
 
 - **Контракт A2A (design-only).** `works/spec_a2a.md` фиксирует, как Agent2Agent
   v1.0 транспортирует иерархическую разработку, debate и удалённых специалистов,
