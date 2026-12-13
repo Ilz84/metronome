@@ -196,6 +196,23 @@
   не только `mine`), фолбэк пустого stdin, exec-бит тест-шима под Linux,
   fixture по точному контракту `board --json` (branch только у `mine`).
 
+Проход «дашборд --serve» (2026-12-13, merge `78f822a`):
+
+- `metronome dashboard --serve [--port N]` — локальный просмотр: stdlib
+  http.server, привязка **только** к 127.0.0.1; `--port` по умолчанию 8765,
+  `0` — эфемерный (тесты); GET `/` рендерит свежий снимок на каждый запрос
+  (`--json-file` перечитывается, CLI перезапускается), остальные пути — 404;
+  ошибка источника — 500 с точной причиной (текст `error: …`) без трейсбека;
+  stdin в этом режиме не читается; stdout при старте — `SERVING <url>` и
+  строка `next:`; Ctrl-C — штатный rc 0; `--serve` + `--out` — usage error.
+- Один источник правды рендера: `_snapshot`/`_validate` общие для one-shot и
+  serve; `fail()` несёт точную причину (`SourceError`), которую 500-тело и
+  one-shot rc 1 отдают одинаково. Диапазон порта 0–65535 проверен до bind.
+- Доказательство — DASH-6/6b (`tests/test_dashboard.py`: эфемерный порт,
+  freshness-проба, 404/500, stdout-контракт, usage-ошибки) и живые пробы
+  оракула (LAN-refused, счётчик перезапусков CLI, восстановление после
+  починки источника). Oracle APPROVE (`agents/dashboard/verdicts/s1.md`,
+  финальный SHA `7108b6f`); merge `78f822a` (squash `abfbd0c`), ветка удалена.
 
 Проход «A2A contract» (2026-12-11, docs-only):
 
@@ -319,13 +336,16 @@
 
 **Осталось:**
 
-1. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
+1. **Релиз v0.2.3** — на решение владельца: `Unreleased` уже содержит router
+   ≤15, внешний рендер, страж STA-10 и `--serve`.
+2. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
    `works/spec_a2a.md` (не дизайн).
-2. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
-3. **Follow-up из волны f1 (мелочи, не приоритет):** матрица STA в
-   `works/spec_tests.md` не знает STA-9/STA-10 и цитирует старую CI-команду
-   `py_compile` (спека/CI/тест — три формулировки); CI `kit/tools/*.py` vs
-   STA-2 `kit/**/*.py` (сегодня эквивалентно).
+3. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
+4. **Follow-up (мелочи, не приоритет):** матрица STA в `works/spec_tests.md`
+   не знает STA-9/STA-10 и цитирует старую CI-команду `py_compile`
+   (спека/CI/тест — три формулировки); CI `kit/tools/*.py` vs STA-2
+   `kit/**/*.py` (сегодня эквивалентно); P3-хвосты вердикта s1
+   (слабые ассерты DASH, неточность «urllib» в карточке s1, HEAD/POST → 501).
 
 **Закрыто в проходе «follow-up d1 + страж ≤15» (2026-12-13, волна f1):**
 
@@ -446,17 +466,18 @@ git push origin main && git fetch origin
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
 
-**Последняя проверка (2026-12-13, проход «follow-up d1 + страж ≤15», merge `180418a`):**
-`pytest` (default `-n auto`, кэп 4) на `d759768` — 107 passed, 2 skipped
-(211.88 с; скипы: opt-in T4.2 и shellcheck; 106 + STA-10). `tests/parity.py
---root .` — ok; `sh -n install.sh && dash -n install.sh && sh -n kit/metronome` —
-rc 0; `ruff check .` — ok; `doctor` — READY (`v0.2.2 profile=full lang=ru`, warn
-registry offline — известный офлайн-фактор). Oracle APPROVE: subset-прогоны
-(14 passed/1 skip, docs-integrity 3 passed), drift-проба STA-10 (16 строк → fail),
-живая проба `--metronome` (мусор в stdin → rc 0, HTML). Merge-гейт `180418a`
-(patch-id-сверка пройдена, push в origin из самого merge).
-Предыдущая проверка (2026-12-13, «внешний рендер дашборда», merge `326dfa8`):
-106 passed, 2 skipped (~205 с), CI success; oracle REJECT→REJECT→APPROVE.
+**Последняя проверка (2026-12-13, проход «дашборд --serve», merge `78f822a`):**
+`pytest` (default `-n auto`, кэп 4) на финальном коммите ветки `7108b6f` —
+109 passed, 2 skipped (~229 с; скипы: opt-in T4.2 и shellcheck; 107 +
+DASH-6/6b). `tests/parity.py --root .` — ok; `sh -n install.sh &&
+dash -n install.sh && sh -n kit/metronome`, `py_compile kit/tools/dashboard.py`
+— rc 0; `ruff check .` — ok; `doctor` — READY (`v0.2.2 profile=full lang=ru`,
+warn registry offline — известный офлайн-фактор). Oracle APPROVE с живыми
+пробами (`agents/dashboard/verdicts/s1.md`, финальный SHA `7108b6f`): оба P2
+закрыты фикс-коммитом (точная причина в теле 500; порт 0–65535), merge-гейт
+`78f822a` (patch-id-сверка пройдена, push в origin из самого merge).
+Предыдущая проверка (2026-12-13, «follow-up d1 + страж ≤15», merge `180418a`):
+107 passed, 2 skipped (211.88 с); oracle APPROVE без блокеров.
 
 ## 7. Ограничения работы
 
