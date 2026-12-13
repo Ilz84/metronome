@@ -70,6 +70,9 @@ def test_dash1_renders_fixture_snapshot(py, tmp_path):
                    "<strong>waves</strong>: 3", "<strong>tasks</strong>: 4",
                    "<strong>verdicts</strong>: 1", "<strong>approved</strong>: 1",
                    "<strong>claimed</strong>: 2", "<strong>open</strong>: 1",
+                   # the state-* CSS class is rendered per task; t2 (open) is
+                   # the simplest witness that the class matches the state.
+                   '<td class="state-open">open</td>',
                    # P1: board --json sends "mine" or the owner dev-id, never
                    # "other"; the dashboard must show who holds the claim.
                    "mine (<code>agent/win-main/r1</code>)",

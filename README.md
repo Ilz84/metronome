@@ -152,7 +152,7 @@ JSON при rc 0); внешний рендер поверх него — `python
 (profile full): статичный HTML-снимок без сети, портов и JS — stdout или `--out FILE`
 (в режиме `--out` последняя строка — `next: open the dashboard…`, ей предшествует
 `WROTE <path>`). Вход: `--json-file`, piped stdin или автовызов CLI (пустой stdin —
-тоже автовызов).
+тоже автовызов); `--metronome PATH` указывает CLI явно (без чтения stdin).
 
 ## Снятие
 

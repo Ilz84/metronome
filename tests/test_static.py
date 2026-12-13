@@ -175,3 +175,15 @@ def test_sta9_release_check_trigger(workspace_root):
         "on.push must include tags: ['v*']; otherwise the tag-only release-check "
         "job is dead code"
     )
+
+
+@pytest.mark.stage0
+def test_sta10_agent_block_budget(workspace_root):
+    """STA-10: the managed agent block stays within its 15-line budget.
+
+    The block is the agent router: its whole point is the first hop. It already
+    grew past its budget once unnoticed (rab_reconcile: 20 lines after T3.2).
+    """
+    for name in ("AGENTS-BLOCK.md", "AGENTS-BLOCK.ru.md"):
+        lines = read_text(workspace_root / name).splitlines()
+        assert len(lines) <= 15, f"{name} grew past the 15-line budget ({len(lines)})"

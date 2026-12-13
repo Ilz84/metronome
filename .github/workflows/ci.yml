@@ -24,7 +24,7 @@ jobs:
       - name: ruff
         run: uv run ruff check .
       - name: py_compile
-        run: uv run python -m py_compile kit/tools/claim.py
+        run: uv run python -m py_compile kit/tools/*.py
       - name: sh -n
         run: |
           for f in install.sh kit/hooks/* kit/metronome; do
