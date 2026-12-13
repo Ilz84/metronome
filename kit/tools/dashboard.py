@@ -16,17 +16,28 @@ Stdlib only. Output language is English (CLI output is always en).
 
 Usage:
   dashboard.py [--metronome PATH] [--json-file PATH] [--out PATH]
+  dashboard.py --serve [--port PORT] [--metronome PATH | --json-file PATH]
 
 Input precedence: --json-file > stdin (if non-empty) > auto CLI invocation.
 An explicit --metronome skips stdin entirely. Empty stdin (cron/hooks/CI often
 leaves it at /dev/null) falls back to the CLI instead of failing.
-Exit codes: 0 - ok; 1 - error (CLI failed, bad JSON, unwritable output).
+Exit codes: 0 - ok; 1 - error (CLI failed, bad JSON, unwritable output);
+2 - usage error (--serve together with --out).
 
 Output contract (mirrors `board --json`): at rc 0 stdout is pure HTML when no
 `--out` is given, so `dashboard.py > dashboard.html` produces a valid file -
 this is the documented exception to the "last line is next:" protocol (same
 rationale as spec_cli §3.4). With `--out`, stdout is human-readable
 (`WROTE <path>` + a final `next:` line).
+
+Serve mode (`--serve`): a stdlib http.server bound to 127.0.0.1 only
+(loopback, never exposed), `--port` defaults to 8765 (0 picks a free port).
+Every request re-reads the snapshot source (--json-file or the CLI), so the
+page is always fresh; stdin is never read in this mode. Other paths answer
+404; a failed snapshot source answers 500 with the exact plain-text reason
+(the same `error: ...` text the one-shot path prints) and no traceback.
+stdout at startup: `SERVING <url>` + a final `next:` line.
+Ctrl-C exits cleanly.
 """
 
 from __future__ import annotations
@@ -37,6 +48,7 @@ import json
 import os
 import subprocess
 import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 RC_OK = 0
 RC_ERROR = 1
@@ -67,7 +79,22 @@ code { background: #8881; padding: .1rem .3rem; border-radius: 3px; }
 
 def fail(message: str):
     print(f"error: {message}", file=sys.stderr)
-    raise SystemExit(RC_ERROR)
+    raise SourceError(message)
+
+
+class SourceError(Exception):
+    """A snapshot-source failure carrying its exact `error: ...` message.
+
+    fail() raises it everywhere; main() catches it once for the one-shot
+    paths (`error: ...` + rc 1), the serve source catches it per request
+    (HTTP 500 with the reason), usage errors stay argparse SystemExit(2)."""
+
+
+def _port_error(port: int) -> str | None:
+    """Validation message for --port, or None when the value is sane."""
+    if port < 0 or port > 65535:
+        return "--port must be 0-65535"
+    return None
 
 
 def _parse_args(argv):
@@ -81,7 +108,17 @@ def _parse_args(argv):
                         help="read the board --json snapshot from PATH instead of the CLI")
     parser.add_argument("--out", metavar="PATH",
                         help="write HTML to PATH instead of stdout")
-    return parser.parse_args(argv)
+    parser.add_argument("--serve", action="store_true",
+                        help="serve the dashboard on http://127.0.0.1:<port> (fresh render per request)")
+    parser.add_argument("--port", type=int, metavar="PORT", default=8765,
+                        help="TCP port for --serve (default: 8765; 0 picks a free port)")
+    args = parser.parse_args(argv)
+    if args.serve and args.out:
+        parser.error("--serve and --out are mutually exclusive")
+    port_error = _port_error(args.port)
+    if port_error:
+        parser.error(port_error)
+    return args
 
 
 def _is_piped() -> bool:
@@ -232,25 +269,109 @@ def _write_out(text: str, out: str | None) -> None:
         sys.stdout.write(text)
 
 
+def _snapshot(args, *, allow_stdin: bool) -> dict:
+    """Resolve the snapshot source once (render) or per request (serve).
+
+    Raises SourceError (with the exact reason) on any source failure; usage
+    errors are argparse SystemExit(2) and are not caught here."""
+    return _snapshot_from(args, allow_stdin=allow_stdin)
+
+
+def _snapshot_from(args, *, allow_stdin: bool) -> dict:
+    """The actual source resolution: --json-file > --metronome > stdin/CLI."""
+    if args.json_file:
+        return _parse_json(_read_json_file(args.json_file), "json-file")
+    if args.metronome:
+        # Explicit --metronome: go straight to the CLI without touching stdin
+        # (a held-open pipe must not hang the renderer).
+        return _run_cli(args.metronome)
+    if not allow_stdin:
+        # Serve mode never reads stdin; without an explicit source it uses the CLI.
+        return _run_cli(args.metronome)
+    # Empty or absent stdin must fall back to the CLI: in non-interactive
+    # environments (cron, hooks, CI) stdin is /dev/null, yet isatty may be
+    # False there, so emptiness - not tty detection - decides the fallback.
+    raw = sys.stdin.read() if _is_piped() else ""
+    return _parse_json(raw, "stdin") if raw.strip() else _run_cli(args.metronome)
+
+
 def main(argv=None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
 
-    if args.json_file:
-        snapshot = _parse_json(_read_json_file(args.json_file), "json-file")
-    elif args.metronome:
-        # Explicit --metronome: go straight to the CLI without touching stdin
-        # (a held-open pipe must not hang the renderer).
-        snapshot = _run_cli(args.metronome)
-    else:
-        # Empty or absent stdin must fall back to the CLI: in non-interactive
-        # environments (cron, hooks, CI) stdin is /dev/null, yet isatty may be
-        # False there, so emptiness - not tty detection - decides the fallback.
-        raw = sys.stdin.read() if _is_piped() else ""
-        snapshot = _parse_json(raw, "stdin") if raw.strip() else _run_cli(args.metronome)
+    if args.serve:
+        return _serve(args)
 
-    _validate(snapshot)
+    try:
+        snapshot = _snapshot(args, allow_stdin=True)
+        _validate(snapshot)
+    except SourceError:
+        # fail() already printed `error: ...`; keep rc 1 (previous contract).
+        return RC_ERROR
     _write_out(render(snapshot), args.out)
     return RC_OK
+
+
+def _serve(args) -> int:
+    """HTTPServer on 127.0.0.1 only; every request re-renders a fresh page."""
+    source = _make_source(args)
+    try:
+        server = HTTPServer(("127.0.0.1", args.port), _make_handler(source))
+    except OSError as exc:
+        fail(f"cannot bind 127.0.0.1:{args.port}: {exc}")
+    url = f"http://127.0.0.1:{server.server_port}/"
+    print(f"SERVING {url}")
+    print("next: open the dashboard in a browser, then stop the server with Ctrl-C")
+    sys.stdout.flush()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return RC_OK
+
+
+def _make_source(args):
+    """Return a zero-arg callable producing a fresh validated snapshot, or None
+    with the exact failure reason (the handler turns it into HTTP 500)."""
+    def source():
+        try:
+            snapshot = _snapshot(args, allow_stdin=False)
+            _validate(snapshot)
+            return snapshot, None
+        except SourceError as exc:
+            # The exact `error: ...` reason, so the 500 body explains what
+            # actually went wrong instead of a bare exit code.
+            return None, str(exc)
+    return source
+
+
+def _make_handler(source):
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/":
+                self._reply(404, "text/plain; charset=utf-8",
+                            "not found: only / is served\n")
+                return
+            snapshot, reason = source()
+            if snapshot is None:
+                self._reply(500, "text/plain; charset=utf-8",
+                            f"dashboard source failed: {reason}\n")
+                return
+            self._reply(200, "text/html; charset=utf-8", render(snapshot))
+
+        def _reply(self, code, ctype, body):
+            data = body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, fmt, *log_args):  # keep stdout to the contract
+            pass
+
+    return Handler
 
 
 if __name__ == "__main__":

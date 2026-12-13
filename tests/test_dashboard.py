@@ -200,3 +200,132 @@ def test_dash5_stdout_is_pure_html(py, tmp_path):
     last = out.rstrip().splitlines()[-1].strip()
     assert last == "</html>", f"trailing non-HTML line after </html>: {last!r}"
     assert "WROTE" not in out
+
+
+def _serve_get(url: str, timeout: float = 10.0):
+    """Raw GET via http.client: 404/500 must come back as statuses, not as
+    HTTPError exceptions raised by urllib's default handler."""
+    import http.client
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url)
+    conn = http.client.HTTPConnection(parts.hostname, parts.port, timeout=timeout)
+    try:
+        conn.request("GET", parts.path or "/")
+        resp = conn.getresponse()
+        return resp.status, resp.read().decode("utf-8")
+    finally:
+        conn.close()
+
+
+def _serve_start(python_exe: str, cwd: Path, args):
+    """Start `--serve --port 0` in the background; return the Popen handle."""
+    import subprocess as sp
+
+    return sp.Popen([python_exe, str(DASHBOARD), "--serve", "--port", "0", *args],
+                    cwd=str(cwd), stdout=sp.PIPE, stderr=sp.PIPE, text=True,
+                    encoding="utf-8")
+
+
+def _wait_serving(proc, timeout: float = 15.0) -> str:
+    import time
+
+    deadline = time.monotonic() + timeout
+    line = ""
+    while time.monotonic() < deadline:
+        line = proc.stdout.readline()
+        if line.startswith("SERVING "):
+            return line.split()[1]
+        if proc.poll() is not None:
+            raise AssertionError(f"server died early: {line!r} {proc.stderr.read()!r}")
+    raise AssertionError(f"no SERVING line within {timeout}s (last: {line!r})")
+
+
+@pytest.mark.stage2
+def test_dash6_serves_fresh_pages(py, tmp_path):
+    """DASH-6: --serve answers / with a fresh page, 404 elsewhere, 500 on a
+    broken source; loopback only; stdout starts with SERVING + next:."""
+    snap = tmp_path / "snap.json"
+    snap.write_text(json.dumps(FIXTURE), encoding="utf-8", newline="\n")
+    proc = _serve_start(sys.executable, tmp_path, ["--json-file", str(snap)])
+    try:
+        url = _wait_serving(proc)
+        assert url.startswith("http://127.0.0.1:"), "must bind loopback only"
+
+        status, body = _serve_get(url)
+        assert status == 200
+        assert body.lstrip().startswith("<!DOCTYPE html>")
+        assert "<strong>waves</strong>: 3" in body
+        assert "next:" in body
+
+        # Freshness: rewrite the snapshot, the next request must reflect it.
+        stale = json.loads(json.dumps(FIXTURE))
+        stale["waves"][0]["tasks"][0]["state"] = "open"
+        snap.write_text(json.dumps(stale), encoding="utf-8", newline="\n")
+        status, body2 = _serve_get(url)
+        assert status == 200
+        assert '<td class="state-open">open</td>' in body2, "must re-render per request"
+
+        # Only / is served.
+        status404, body404 = _serve_get(url.rstrip("/") + "/nope")
+        assert status404 == 404
+        assert "Traceback" not in body404
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    # The stdout contract (SERVING + next:) is covered in DASH-6b, which reads
+    # both startup lines of a short-lived instance.
+
+
+@pytest.mark.stage2
+def test_dash6b_serve_stdout_contract_and_usage(py, tmp_path):
+    """DASH-6b: --serve stdout = SERVING <url> + next:; --serve + --out = usage
+    error; negative --port rejected; a broken source answers 500 with a reason."""
+    # Broken source: 500 with a plain-text reason, no traceback.
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8", newline="\n")
+    proc = _serve_start(sys.executable, tmp_path, ["--json-file", str(bad)])
+    try:
+        url = _wait_serving(proc)
+        status, body = _serve_get(url)
+        assert status == 500
+        assert "dashboard source failed" in body
+        # The 500 body carries the exact reason (P2-1, verdict s1), not a bare rc.
+        assert "not valid JSON" in body
+        assert "Traceback" not in body
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+    # Usage errors (no server started).
+    snap = tmp_path / "snap.json"
+    snap.write_text(json.dumps(FIXTURE), encoding="utf-8", newline="\n")
+    res = _run(py, ["--serve", "--out", "x.html", "--json-file", str(snap)])
+    assert res.returncode == 2
+    assert "mutually exclusive" in (res.stdout + res.stderr)
+
+    res = _run(py, ["--serve", "--port", "-1", "--json-file", str(snap)])
+    assert res.returncode == 2
+    assert "--port" in (res.stdout + res.stderr)
+
+    # Port above 65535 must be a clean usage error, not an OverflowError
+    # traceback from the socket layer (P2-2, verdict s1).
+    res = _run(py, ["--serve", "--port", "70000", "--json-file", str(snap)])
+    assert res.returncode == 2
+    assert "0-65535" in (res.stdout + res.stderr)
+
+    # The stdout contract (SERVING + next:) is verified by reading the first
+    # two lines of a real short-lived server bound to port 0.
+    import subprocess as sp
+
+    proc = sp.Popen([sys.executable, str(DASHBOARD), "--serve", "--port", "0",
+                     "--json-file", str(snap)], cwd=tmp_path,
+                    stdout=sp.PIPE, stderr=sp.PIPE, text=True, encoding="utf-8")
+    try:
+        url = _wait_serving(proc)
+        assert url.startswith("http://127.0.0.1:")
+        first = proc.stdout.readline()
+        assert first.startswith("next: "), f"expected next: after SERVING, got {first!r}"
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
