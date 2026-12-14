@@ -24,8 +24,8 @@
 
 **Следующая задача (queued):** простой и автоматический `uninstall` —
 `works/spec_uninstall.md` (`metronome uninstall` / `metronome selfuninstall`).
-`simple-install` закрыт (проходы 1–2); остаётся тег `v0.2.4` (по явной просьбе
-владельца). Termux-инструкция добавлена в `SETUP` §10 и README.
+`simple-install` закрыт (проходы 1–2); тег `v0.2.4` поставлен на `89cb00b` и
+запушен (CI release-check — от тега). Termux-инструкция добавлена в `SETUP` §10 и README.
 Хед `.slim/deepwork/simple-install.md` (completed).
 
 ## 1. Ценности (кратко)
@@ -87,8 +87,9 @@
 - Oracle: pass-2 gate attempt 1 NOT READY (P1: `DEFAULT_REF=v0.2.3` указывал на
   тег без `bootstrap.sh`/`--global`) → бамп `VERSION`/URL до 0.2.4, атомарная
   запись диспетчера, GLB-10/11 → attempt 2 **APPROVE**.
-- Релиз `v0.2.4` не поставлен (нужна явная просьба владельца); CHANGELOG
-  `## 0.2.4 — 2026-12-14`, dogfood manifest/marker 0.2.4.
+- Релиз `v0.2.4`: аннотированный тег на `89cb00b`, запушен; локально REL-1/REL-2/
+  DOG зелёные, CI от тега — release-check. CHANGELOG `## 0.2.4 — 2026-12-14`,
+  dogfood manifest/marker 0.2.4.
 
 **Сессия 2026-12-14 — упрощение установки, проход 1 (device init + one-step install):**
 
@@ -496,8 +497,8 @@
 
 - Теги: `v0.1.0` → `affb1ec` (legacy, без `CHANGELOG` в теге; пробел описан в
   текущем `CHANGELOG`), `v0.1.1` → `b7c0eab`, `v0.1.2` → `3a1edd5`, `v0.2.0` →
-  `c5db574`, `v0.2.1` → `6671ce3`, `v0.2.2` → `a4305ed`. `REL-2`
-  проверяет согласованность каждого `v*`-тега.
+  `c5db574`, `v0.2.1` → `6671ce3`, `v0.2.2` → `a4305ed`, `v0.2.3` → `f59ddfb`,
+  `v0.2.4` → `89cb00b`. `REL-2` проверяет согласованность каждого `v*`-тега.
 - `standard` по умолчанию **не содержит реестра**: `task take/heartbeat/release/list`
   требуют `full`. Это осознанный дизайн, теперь честно описанный в доках.
 - Demo-волна есть (`agents/demo/**`, merge `c99f9ac`), но это одна волна; полный
@@ -586,6 +587,11 @@ git push origin main && git fetch origin
 
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
+
+**Последняя проверка (2026-12-14, тег `v0.2.4`):** аннотированный тег на
+`89cb00b`, запушен (`refs/tags/v0.2.4` → commit `89cb00b`); локально REL-1/
+REL-2/DOG (`-n0`) — 4 passed. GitHub Actions: push `main` на `89cb00b` — success;
+прогон от тега — queued (release-check).
 
 **Последняя проверка (2026-12-14, Termux-доки + спека uninstall, docs-only):**
 `parity` — ok; `test_docs_integrity` + `test_static` + `test_release_integrity` +
