@@ -22,9 +22,11 @@
 Локальный указатель возобновления (deepwork, в `.gitignore`, не коммитится):
 `.slim/deepwork/metronome-main-upd/progress.md` — состояние проходов и следующий шаг.
 
-**Следующая задача:** проходов у `simple-install` больше нет (1 и 2 сделаны).
-Остаётся релиз `v0.2.4` (тег/пуш — по явной просьбе владельца) и бэклог ниже.
-Хед `.slim/deepwork/simple-install.md`.
+**Следующая задача (queued):** простой и автоматический `uninstall` —
+`works/spec_uninstall.md` (`metronome uninstall` / `metronome selfuninstall`).
+`simple-install` закрыт (проходы 1–2); остаётся тег `v0.2.4` (по явной просьбе
+владельца). Termux-инструкция добавлена в `SETUP` §10 и README.
+Хед `.slim/deepwork/simple-install.md` (completed).
 
 ## 1. Ценности (кратко)
 
@@ -44,6 +46,19 @@
 - `tests/` + `.github/workflows/ci.yml` — гейты; `VERSION`, `CHANGELOG.md` — релиз.
 
 ## 3. Текущее состояние
+
+**Сессия 2026-12-14 — Termux-инструкция + постановка uninstall (docs-only):**
+
+- `kit/docs/en|ru/SETUP.md` §10 — установка на Termux: проект в `~`, не на
+  `/sdcard`; `pkg install -y git curl` (и `python` для `full`); клон kit или
+  однострочник по тегу; `init` на втором устройстве; глобальный `--global` и
+  `PATH`. README RU/EN ссылается на §10; parity ok.
+- `works/spec_uninstall.md` — queued-спека простого/автоматического снятия
+  (проект + инструмент, идемпотентность, non-TTY, guard-пути, тесты UNI-*).
+  Запись в HANDOFF §4.
+- Причина: у проекта uninstall есть (`install.sh uninstall`), но диспетчер
+  его не отдаёт, а у глобального инструмента команды снятия не было — только
+  ручные `rm`; теперь это явная работа, а не догадка.
 
 **Сессия 2026-12-14 — упрощение установки, проход 2 (глобальный инструмент):**
 
@@ -413,10 +428,15 @@
 
 **Осталось:**
 
-1. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
+1. **Uninstall (queued, следующий проход).** `works/spec_uninstall.md`:
+   `metronome uninstall [target]` (артефакт проекта через существующий
+   `do_uninstall`), `metronome selfuninstall` (только диспетчер + кэш),
+   `install.sh --global --uninstall`. Требования: идемпотентно, non-TTY без
+   зависаний, U/S и `agents/` не трогать, один код, тесты UNI-*.
+2. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
    `works/spec_a2a.md` (не дизайн).
-2. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
-3. **Follow-up (мелочи, не приоритет):** матрица STA в `works/spec_tests.md`
+3. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
+4. **Follow-up (мелочи, не приоритет):** матрица STA в `works/spec_tests.md`
    не знает STA-9/STA-10 и цитирует старую CI-команду `py_compile`
    (спека/CI/тест — три формулировки); CI `kit/tools/*.py` vs STA-2
    `kit/**/*.py` (сегодня эквивалентно); P3-хвосты вердикта s1
@@ -495,6 +515,9 @@
   токен-путь с `=`/`-` как флаг, а не target (трейд ради `install --dry-run` из
   подкаталога); `upgrade` вне проекта — подсказка, не команда. Checksum не
   обещается: целостность держится на пине по тегу и сверке `VERSION`.
+- Снятие глобального инструмента пока ручное (`rm` диспетчера и кэша): команды
+  `metronome uninstall`/`selfuninstall` нет — это queued-работа
+  (`works/spec_uninstall.md`); проектное снятие есть в `install.sh uninstall`.
 - Shellcheck — opt-in; в CI нет притворного шага.
 - `release-check` теперь запускается на push тега (`tags: ['v*']`); джоб `test`
   тянет теги (`fetch-depth: 0`) — от этого зависит `REL-2`.
@@ -563,6 +586,12 @@ git push origin main && git fetch origin
 
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
+
+**Последняя проверка (2026-12-14, Termux-доки + спека uninstall, docs-only):**
+`parity` — ok; `test_docs_integrity` + `test_static` + `test_release_integrity` +
+`test_dogfood` — 16 passed, 1 skipped (shellcheck); dogfood `sh install.sh
+update .` → `.metronome/docs/ru/SETUP.md` §10 на месте. Продуктовый код не
+менялся; `works/spec_uninstall.md` — queued, не реализован.
 
 **Последняя проверка (2026-12-14, проход 2 simple-install):** полный `pytest`
 (default `-n auto`, кэп 4) — 130 passed, 2 skipped (389.57 с; скипы: opt-in

@@ -142,3 +142,35 @@ inside an installed project `metronome` forwards to `.metronome/metronome`;
 `metronome selfupdate` refreshes the tool cache; `metronome version` shows the
 tool and project versions (and drift). Overrides: `METRONOME_SHARE`,
 `METRONOME_BIN`, `METRONOME_URL`.
+
+## 10. Termux (Android)
+
+Keep the project under the Termux home (`~`), not on shared storage: `/sdcard`
+does not preserve executable bits reliably, and git hooks need them. Install
+the prerequisites and set your git identity:
+
+```sh
+pkg update && pkg install -y git curl
+# only for profile=full (the claim registry):
+pkg install -y python
+git config --global user.name  "Your Name"
+git config --global user.email "you@example.com"
+```
+
+Inside the project, install from a kit checkout (works offline; uses the same
+`install.sh` as every other platform):
+
+```sh
+git clone --depth 1 https://github.com/Ilz84/metronome.git ~/metronome-kit
+sh ~/metronome-kit/install.sh install "$(git rev-parse --show-toplevel)"
+```
+
+The pinned one-liner is the shorter path once a release tag is published:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh
+```
+
+On a second device: `git pull && sh .metronome/metronome init`. The optional
+global tool works too: `bootstrap.sh --global`, then add `~/.local/bin` to
+`PATH` (for example `export PATH="$HOME/.local/bin:$PATH"` in `.bashrc`).

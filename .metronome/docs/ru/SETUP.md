@@ -144,3 +144,36 @@ curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh
 `metronome selfupdate` обновляет кэш инструмента; `metronome version` показывает
 версии инструмента и проекта (и дрейф). Переопределения: `METRONOME_SHARE`,
 `METRONOME_BIN`, `METRONOME_URL`.
+
+## 10. Termux (Android)
+
+Держи проект в домашнем каталоге Termux (`~`), а не на общем хранилище: на
+`/sdcard` не сохраняются надёжно exec-биты, а они нужны git-хукам. Поставь
+зависимости и задай git-идентичность:
+
+```sh
+pkg update && pkg install -y git curl
+# only for profile=full (the claim registry):
+pkg install -y python
+git config --global user.name  "Your Name"
+git config --global user.email "you@example.com"
+```
+
+Внутри проекта ставь из чек-аута kit (работает офлайн; тот же `install.sh`,
+что и на других платформах):
+
+```sh
+git clone --depth 1 https://github.com/Ilz84/metronome.git ~/metronome-kit
+sh ~/metronome-kit/install.sh install "$(git rev-parse --show-toplevel)"
+```
+
+Короткий однострочник по закреплённому тегу — после публикации тега релиза:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh
+```
+
+На втором устройстве: `git pull && sh .metronome/metronome init`. Опциональный
+глобальный инструмент тоже работает: `bootstrap.sh --global`, затем добавь
+`~/.local/bin` в `PATH` (например, `export PATH="$HOME/.local/bin:$PATH"` в
+`.bashrc`).

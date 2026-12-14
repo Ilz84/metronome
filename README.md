@@ -85,6 +85,10 @@ sh /tmp/metronome/install.sh install . profile=full lang=ru
 `profile=` выбирает, сколько механики поставить; `lang=` — набор документов.
 `.` — каталог проекта, можно указать любой другой.
 
+**Termux (Android):** держи проект в домашнем каталоге Termux (`~`), а не на
+`/sdcard`; поставь `pkg install -y git curl`. Подробно —
+`kit/docs/ru/SETUP.md` §10.
+
 | Профиль | Что включает | Доступные команды |
 |---|---|---|
 | `lite` | правила в `AGENTS.md`, хуки, CLI | `start`, `doctor`, `status`, `board`, `lang`, `upgrade` |

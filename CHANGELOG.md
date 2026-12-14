@@ -4,6 +4,22 @@
 Версия установки фиксируется в `.metronome/manifest.txt`; тег `v<version>`
 указывает на коммит релиза.
 
+## Unreleased
+
+### Добавлено
+
+- **Termux (Android).** `kit/docs/{en,ru}/SETUP.md` §10: проект в домашнем
+  каталоге Termux, `pkg install -y git curl` (и `python` для `full`), установка
+  из чек-аута kit или по закреплённому тегу, `init` на втором устройстве,
+  глобальный `--global` и `PATH`. README RU/EN ссылается на раздел.
+
+### Запланировано
+
+- **Простой uninstall** — `works/spec_uninstall.md`: `metronome uninstall`
+  (артефакт проекта), `metronome selfuninstall` (диспетчер + кэш),
+  `install.sh --global --uninstall`; идемпотентно, non-TTY без зависаний,
+  U/S и `agents/` сохраняются.
+
 ## 0.2.4 — 2026-12-14
 
 Установка одной командой и глобальный инструмент: `install` сам настраивает
