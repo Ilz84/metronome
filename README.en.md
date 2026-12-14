@@ -48,17 +48,21 @@ PR review and branch protection on the hosting side.
   claims; `--json` — a machine-readable slice for scripts.
 - **Hook guardrails.** `pre-push` protects branches from force-push and
   deletion; `prepare-commit-msg` stamps device attribution into the commit.
-- **Profiles `lite` / `standard` / `full`.** From lightweight rules to a full
-  registry.
-- **No dependencies.** Install and remove with only `git` and POSIX `sh`
-  (on Windows — Git Bash, bundled). Core updates and honest removal.
+- **Profiles `lite` / `standard` / `full`.** From lightweight rules to the full
+  registry of atomic task take — pick the profile in the installation section.
+- **No dependencies.** Installed and removed by a single script on `git`; on
+  Windows commands run in the **Git Bash** shell — it installs nothing into your
+  project.
 
 </details>
 
 <details>
 <summary><b>3. Installation — three steps</b></summary>
 
-Only **git** is required (on Windows — **Git Bash**, bundled with git).
+Metronome **installs nothing** and pulls no dependencies — it only copies its own
+files into the project. All it needs is **git**. On Windows commands run in the
+**Git Bash** shell: it is part of the **Git for Windows** package (which also
+provides `sh`), so there is nothing to install separately.
 
 **Step 1. Download the kit.**
 
@@ -73,8 +77,18 @@ cd /path/to/your/project
 sh /tmp/metronome/install.sh install . profile=full lang=ru
 ```
 
-`profile=full` adds the task registry; `lang=ru` takes the Russian document set.
-`.` — the current project directory; any other path can be given.
+`profile=` chooses how much machinery to install; `lang=` — the document set.
+`.` — the project directory (any other path works).
+
+| Profile | What it includes | Available commands |
+|---|---|---|
+| `lite` | rules in `AGENTS.md`, hooks, CLI | `start`, `doctor`, `status`, `board`, `lang`, `upgrade` |
+| `standard` *(default)* | + task cards, verdicts, METHODOLOGY/ROLES | lite + `task new`, `verdict new`, `merge` |
+| `full` | + `claims` registry (atomic take), COORDINATION, dev-ids.txt | standard + `task take`/`heartbeat`/`release`/`list` |
+
+`full` requires Python (`python3` or `python`) for the registry. You can switch
+profiles later — `sh install.sh update . profile=full`; your files and history
+stay.
 
 **Step 3. Configure the device and check.**
 
@@ -96,8 +110,8 @@ Done. From now on a session begins with `.metronome/metronome start`.
 <details>
 <summary><b>4. A simple example: one edit from task to merge</b></summary>
 
-Scenario: one edit in `src/`, full profile, one agent `pc-01`. The commands and
-key output are shown.
+Scenario: one edit in `src/`, the `full` profile (registry), one agent `pc-01`.
+The commands and key output are shown.
 
 ```sh
 # Session start: state and a hint for the next step
@@ -132,9 +146,10 @@ git push origin --delete agent/pc-01/t1 && git branch -D agent/pc-01/t1
 .metronome/metronome board
 ```
 
-> In the `lite` and `standard` profiles there is no registry: `task take` /
-> `heartbeat` / `release` are unavailable, and coordination is cards and
-> non-overlapping write zones.
+> The example is for the `full` profile (with the registry). `standard` has no
+> registry: instead of `task take` / `heartbeat` / `release`, coordination is
+> cards and non-overlapping write zones. `lite` has no cards either — only
+> rules, hooks and the wave view.
 
 </details>
 
@@ -158,13 +173,13 @@ CLI — `.metronome/metronome`:
 | `doctor` | readiness diagnostics (gates) |
 | `status` | installation snapshot (offline) |
 | `board [--json]` | view of the wave: tasks, verdicts, claims |
-| `task new <id> --wave <w> --zone <paths>` | create a task card |
+| `task new <id> --wave <w> --zone <paths>` | task card (`standard`+) |
 | `task take <id>` | atomically take a task (`full`) |
 | `task heartbeat <id>` | renew the claim and checkpoint (`full`) |
 | `task release <id>` | release a task (`full`) |
 | `task list` | active claims (`full`) |
-| `verdict new <id>` | create a verdict card |
-| `merge <id>` | serialized squash-merge |
+| `verdict new <id>` | verdict card (`standard`+) |
+| `merge <id>` | serialized squash-merge (`standard`+) |
 | `lang [<l>]` | show or change the document language |
 | `upgrade [<kit-dir>]` | update the installation from the kit |
 
