@@ -1,57 +1,90 @@
-# SETUP.md — настройка устройства и проекта
+# SETUP.md - настройка устройства и проекта
 
-Делается **один раз на устройстве**. Требуется только git (на Windows — входящий в
-git **Git Bash**).
+Делается **один раз на устройство**. Нужен только git (на Windows — **Git Bash**
+из комплекта git).
 
-## 1. Устройство
+## 1. Быстрый старт
 
-Канон идентичности устройства — `.metronome/config/device` (`id=`, `email=`); git
-config `metronome.*` — только переходный фолбэк. Создай файл устройства из
-образца (установщик его не сеет):
+Поставь kit в проект одной командой:
 
 ```sh
-cp .metronome/core/templates/device.sample .metronome/config/device
+git clone --depth 1 https://github.com/Ilz84/metronome.git /tmp/metronome
 ```
 
-Заполни `id=` (свой dev-id) и `email=` (атрибуция коммитов). Хук
+```sh
+cd /path/to/your/project
+sh /tmp/metronome/install.sh install .
+```
+
+Команда `install` копирует kit, затем настраивает это устройство: генерирует
+читаемый `id` (например `brisk-otter-42`), берёт `email=` из git, заполняет
+`.metronome/PROJECT.md` найденными командами и вратами, включает хуки, если
+`core.hooksPath` свободен, и завершается `.metronome/metronome doctor` ->
+`result: READY`. Затем печатает команды коммита/пуша (или спрашивает на
+терминале). `profile=` и `lang=` выбирают профиль (`lite`, `standard`, `full`)
+и набор документов; по умолчанию — `standard` / `en`.
+
+## 2. Другое устройство (`init`)
+
+Артефакт проекта (`.metronome/` и `AGENTS.md`) коммитится один раз и общий;
+идентичность устройства локальна и в gitignore. На втором устройстве после
+первого пуша:
+
+```sh
+git pull
+.metronome/metronome init
+```
+
+`init` идемпотентен: он не перетирает существующий `id` и заполненный
+`.metronome/PROJECT.md`. Полезные флаги: `--id`, `--email`, `--project`
+(перезаполнить из отредактированного шаблона, сохранив `PROJECT.md.bak`),
+`--no-fill`, `--force` (сменить id). Порядок email: `email=` в
+`.metronome/config/device`, затем `git config --get user.email`, затем
+`git config --global --get user.email`, затем запрос, затем пусто (email
+необязателен и не блокирует `doctor`).
+
+## 3. Идентичность устройства
+
+Идентичность устройства канонична в `.metronome/config/device` (`id=`,
+`email=`); git-конфиг `metronome.*` — только переходный фолбэк. Хук
 `.metronome/core/hooks/prepare-commit-msg` читает `email=` из этого файла; если
-файла или поля нет — фолбэк на `git config metronome.email`, затем
-`git config metronome.noreply` (к каноническому `ID+login` дописывается
-`@users.noreply.github.com`); если не задано ничего — трейлер не ставится.
+файла или поля нет, он берёт `git config metronome.email`, затем
+`git config metronome.noreply` (канонический `ID+login` получает
+`@users.noreply.github.com`); если ничего нет, трейлер не добавляется.
 
-Заведи свой id и в `.metronome/config/dev-ids.txt` — этот файл ставится только с
-`profile=full` и является общим реестром всех dev-id, а не идентичностью текущего
-устройства (не переиспользуй чужой id: общий id ломает удалённую координацию
-«со-владения»).
+При `profile=full` команда `init` добавляет сгенерированный id в
+`.metronome/config/dev-ids.txt` — общий реестр всех dev-id (не используй чужой
+id: общий id ломает координацию совместного владения на remote).
 
-## 2. Хуки
+## 4. Хуки
 
-Хук `.metronome/core/hooks/pre-push` защищает историю защищённых веток. Если установщик
-сообщил, что `core.hooksPath` свободен, он уже включил хуки. Иначе — так:
+Хук `.metronome/core/hooks/pre-push` защищает историю защищённых веток. Если
+`core.hooksPath` был свободен, `install`/`init` уже включили его. Иначе выполни:
 
 ```sh
 git config core.hooksPath .metronome/core/hooks
 ```
 
-**Проверка:** `sh .metronome/core/hooks/pre-push </dev/null` не должен падать; реальное
-срабатывание — `git push` в защищённую ветку с force.
+**Проверка:** `sh .metronome/core/hooks/pre-push </dev/null` не должен падать;
+настоящий триггер — форсированный `git push` в защищённую ветку.
 
-> **Важно.** `core.hooksPath` **не объединяется** с `.git/hooks` и с чужими
-> менеджерами хуков (husky/lefthook/pre-commit). Если они уже используются — установщик
-> предупредит и **не** включит хуки; тогда либо оставь защиту правилом, либо настрой
-> цепочку хуков вручную. `.metronome/metronome doctor` об этом сообщает.
+> **Важно.** `core.hooksPath` **не** сливается с `.git/hooks` или сторонними
+> менеджерами хуков (husky/lefthook/pre-commit). Если они уже используются,
+> установщик предупреждает и **не** включает хуки; тогда либо оставь защиту
+> правилом, либо подключи цепочку хуков вручную. `.metronome/metronome doctor`
+> сообщает об этом.
 
-Плюс перечисли защищённые ветки в `.metronome/config/protected` (по одной на строку;
-хук читает этот файл, переходный фолбэк — `git config metronome.protected`):
+Также перечисли защищённые ветки в `.metronome/config/protected` (по одной в
+строке; хук читает этот файл, переходный фолбэк — `git config metronome.protected`):
 
 ```
 master main claims
 ```
 
-## 3. Совместимость инструментов агентов
+## 5. Совместимость с агентскими инструментами
 
-Корень — `AGENTS.md` (стандарт; его читают Codex, Claude Code, Gemini CLI, Aider,
-Cursor). Если твой инструмент ищет другое имя — сделай тонкий шим:
+Корень — `AGENTS.md` (стандарт, который читают Codex, Claude Code, Gemini CLI,
+Aider, Cursor). Если твой инструмент ищет другое имя, сделай тонкий шим:
 
 ```sh
 ln -s AGENTS.md CLAUDE.md        # Claude Code/Anthropic
@@ -60,42 +93,38 @@ ln -s AGENTS.md CLAUDE.md        # Claude Code/Anthropic
 
 Не дублируй правила в шимах — только ссылка на AGENTS.md.
 
-## 4. Атрибуция (несколько устройств — один аккаунт)
+## 6. Атрибуция (много устройств — один аккаунт)
 
-- Трейлер `Co-Authored-By: Agent <…>` ставит хук `.metronome/core/hooks/prepare-commit-msg`:
-  берётся `email=` из `.metronome/config/device`, иначе `git config metronome.email`,
-  затем `git config metronome.noreply` (канонический GitHub-noreply `ID+login`); если
-  не задано ничего — трейлер не ставится.
-- Чтобы свести разные email устройств к одной канонической личности, заведи
-  `.mailmap` (см. `git help mailmap`).
+- Трейлер `Co-Authored-By: Agent <…>` добавляет хук
+  `.metronome/core/hooks/prepare-commit-msg`, используя порядок email выше.
+- Чтобы свести разные email устройств к одной канонической идентичности,
+  используй `.mailmap` (см. `git help mailmap`).
 
-## 5. Merge-сериализация
+## 7. Сериализация merge
 
-Только `full`: merge queue личному репозиторию недоступна; сериализация — из
-непересекающихся зон записи и атомарного взятия по построению, merge-ритуала и
-опциональных серверных правил — см. `.metronome/docs/<lang>/COORDINATION.md` §8.
-В `standard` сериализация — это карточки и непересекающиеся зоны записи; реестра нет.
-Реестру профиля `full` нужен интерпретатор Python: CLI пробует `python3`, затем
-`python`, а вызывающий может закрепить свой, экспортировав `METRONOME_PYTHON`
-(например, venv) — удобно на хостах без глобального `python3` (Windows/Git Bash).
+Только профиль `full`: очереди merge у личного репозитория нет; сериализация
+получается из непересекающихся зон записи и атомарного claim by construction,
+ритуала merge и опциональных серверных правил — см.
+`.metronome/docs/<lang>/COORDINATION.md` §8. В `standard` сериализация — это
+карточки и непересекающиеся зоны записи; реестра нет. Реестру `full` нужен
+интерпретатор Python: CLI пробует `python3`, затем `python`, а вызывающий может
+закрепить свой через `METRONOME_PYTHON` (например, venv) — удобно на хостах без
+глобального `python3` (Windows/Git Bash).
 
-## 6. Проверка установки
+## 8. Проверка, PROJECT.md, снятие
+
+Проверить готовность можно в любой момент:
 
 ```sh
 .metronome/metronome doctor
 ```
 
 Ожидаемо: `result: READY` и все проверки `[ok]`; до настройки команда печатает
-`NOT_READY` и команды исправления.
+`NOT_READY` и команды исправлений. `PROJECT.md` заполняется командой `init`;
+проверь блок `Auto-filled by metronome init` и уточни назначение, врата и
+горячие файлы — ядро ссылается на этот файл.
 
-## 7. Заполни PROJECT.md
-
-Впиши команды среды, врата, основную/защищённые ветки, горячие файлы, путь бэклога —
-ядро ссылается на этот файл.
-
-## 8. Удаление
-
-Удаление — `sh install.sh uninstall [target]`; в терминале команда запрашивает
-подтверждение, `--yes`/`-y` пропускает запрос, а неинтерактивное использование
-(скрипты/CI) выполняется без запроса. Зона, принадлежащая metronome, удаляется, а
-пользовательские файлы (`PROJECT.md`, `config/`, `state/`) сохраняются.
+Снятие — `sh install.sh uninstall [target]`; на терминале он спрашивает
+подтверждение, `--yes`/`-y` пропускает вопрос, а неинтерактивный запуск
+(скрипты/CI) идёт без вопроса. M-зона metronome удаляется, пользовательские
+файлы (`PROJECT.md`, `config/`, `state/`) сохраняются.

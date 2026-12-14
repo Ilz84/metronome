@@ -88,15 +88,24 @@ sh /tmp/metronome/install.sh install . profile=full lang=ru
 
 `full` requires Python (`python3` or `python`) for the registry. You can switch
 profiles later — `sh install.sh update . profile=full`; your files and history
-stay.
+stay. The `install` command also creates the device identity and fills
+`PROJECT.md`; `--no-init` skips that, `--id=`/`--email=` set values explicitly.
 
-**Step 3. Configure the device and check.**
+**Step 3. Commit and push.**
+
+The installer has already created the device identity (`config/device`), filled
+`.metronome/PROJECT.md`, run `doctor`, and printed (or run after `y` on a
+terminal) these commands:
 
 ```sh
-cp .metronome/core/templates/device.sample .metronome/config/device   # fill in id= and email=
-# open .metronome/PROJECT.md and fill in the project's commands, gates and branches
-.metronome/metronome doctor        # expected: result: READY
+git add .metronome AGENTS.md
+git commit -m "chore: install metronome"
+git push origin main
 ```
+
+`config/device` and `state/` are already in `.metronome/.gitignore` — they are not
+committed. On other devices, after the push: `git pull && .metronome/metronome init`
+— `init` creates the local identity and brings the clone to `READY`.
 
 Done. From now on a session begins with `.metronome/metronome start`.
 
@@ -159,7 +168,7 @@ git push origin --delete agent/pc-01/t1 && git branch -D agent/pc-01/t1
 Installer:
 
 ```sh
-sh install.sh install   [target] [profile=lite|standard|full] [lang=en|ru] [--dry-run]
+sh install.sh install   [target] [profile=lite|standard|full] [lang=en|ru] [--commit|--push] [--no-init] [--dry-run]
 sh install.sh update    [target] [profile=...] [lang=...] [--dry-run]
 sh install.sh status    [target]
 sh install.sh uninstall [target]
@@ -171,6 +180,7 @@ CLI — `.metronome/metronome`:
 |---|---|
 | `start` | enter a session: state and the next step |
 | `doctor` | readiness diagnostics (gates) |
+| `init` | set up this device: `config/device`, `PROJECT.md`, `doctor` |
 | `status` | installation snapshot (offline) |
 | `board [--json]` | view of the wave: tasks, verdicts, claims |
 | `task new <id> --wave <w> --zone <paths>` | task card (`standard`+) |

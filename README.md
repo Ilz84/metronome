@@ -86,14 +86,24 @@ sh /tmp/metronome/install.sh install . profile=full lang=ru
 
 `full` требует Python (`python3` или `python`) для реестра. Профиль можно сменить
 позже — `sh install.sh update . profile=full`; твои файлы и история остаются.
+Команда `install` сама создаёт идентичность устройства и заполняет `PROJECT.md`;
+`--no-init` это пропускает, `--id=`/`--email=` задают значения явно.
 
-**Шаг 3. Настроить устройство и проверить.**
+**Шаг 3. Закоммить и запушь.**
+
+Установщик сам создал идентичность устройства (`config/device`), заполнил
+`.metronome/PROJECT.md`, прогнал `doctor` и напечатал (или выполнил после `y` на
+терминале) команды:
 
 ```sh
-cp .metronome/core/templates/device.sample .metronome/config/device   # впиши id= и email=
-# открой .metronome/PROJECT.md и впиши команды, врата и ветки проекта
-.metronome/metronome doctor        # ожидаемо: result: READY
+git add .metronome AGENTS.md
+git commit -m "chore: install metronome"
+git push origin main
 ```
+
+`config/device` и `state/` уже в `.metronome/.gitignore` — не коммитятся.
+На других устройствах после пуша: `git pull && .metronome/metronome init` —
+`init` создаст локальную идентичность и доведёт до `READY`.
 
 Готово. Дальше сессия начинается с `.metronome/metronome start`.
 
@@ -154,7 +164,7 @@ git push origin --delete agent/pc-01/t1 && git branch -D agent/pc-01/t1
 Установщик:
 
 ```sh
-sh install.sh install   [target] [profile=lite|standard|full] [lang=en|ru] [--dry-run]
+sh install.sh install   [target] [profile=lite|standard|full] [lang=en|ru] [--commit|--push] [--no-init] [--dry-run]
 sh install.sh update    [target] [profile=...] [lang=...] [--dry-run]
 sh install.sh status    [target]
 sh install.sh uninstall [target]
@@ -166,6 +176,7 @@ CLI — `.metronome/metronome`:
 |---|---|
 | `start` | вход в сессию: состояние и следующий шаг |
 | `doctor` | диагностика готовности (врата) |
+| `init` | настроить устройство: `config/device`, `PROJECT.md`, `doctor` |
 | `status` | снимок установки (без сети) |
 | `board [--json]` | обзор волны: задачи, вердикты, аренды |
 | `task new <id> --wave <w> --zone <paths>` | карточка задачи (`standard`+) |

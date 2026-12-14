@@ -1553,6 +1553,269 @@ cmd_upgrade() {
     exit 1
 }
 
+# --- init: device identity + PROJECT.md auto-fill ---------------------------
+# Ids look like brisk-otter-42: readable, ASCII, valid_id-compatible. Entropy
+# comes from awk (POSIX has no $RANDOM); in `full` a collision against the
+# registry regenerates. Email is optional (doctor does not block on it).
+ID_ADJ="brisk calm clever eager fair gentle happy lucky merry swift"
+ID_NOUN="otter panda falcon badger tiger koala heron lynx moose raven"
+
+gen_device_id() { # [nonce]
+    awk -v nonce="${1:-0}" -v pid="$$" -v t="$(date +%s)" \
+        -v adj="$ID_ADJ" -v noun="$ID_NOUN" '
+        BEGIN {
+            srand(pid + t + nonce * 7919)
+            na = split(adj, a, " "); nn = split(noun, n, " ")
+            printf "%s-%s-%02d\n", a[1 + int(rand() * na)], n[1 + int(rand() * nn)], int(rand() * 100)
+        }'
+}
+
+id_registered() { # id
+    [ "$profile" = full ] || return 1
+    [ -f "$mroot/config/dev-ids.txt" ] || return 1
+    awk -v id="$1" '$1 == id { found = 1 } END { exit(found ? 0 : 1) }' \
+        "$mroot/config/dev-ids.txt"
+}
+
+new_device_id() {
+    _tries=0
+    while [ "$_tries" -lt 50 ]; do
+        _cand=$(gen_device_id "$_tries")
+        if ! id_registered "$_cand"; then
+            printf '%s' "$_cand"
+            return 0
+        fi
+        _tries=$((_tries + 1))
+    done
+    printf 'device-%s-%s' "$(date +%s)" "$$"
+}
+
+resolve_email() {
+    _em=$(device_get email)
+    [ -n "$_em" ] || _em=$(git config --get user.email 2>/dev/null || true)
+    [ -n "$_em" ] || _em=$(git config --global --get user.email 2>/dev/null || true)
+    if [ -z "$_em" ] && [ -t 0 ]; then
+        printf 'email (optional, Enter to skip): ' >&2
+        read -r _em || _em=
+    fi
+    printf '%s' "$_em"
+}
+
+write_device_file() { # id email
+    mkdir -p "$mroot/config"
+    {
+        printf '# Device identity. Local file: do not commit (ignored by .metronome/.gitignore).\n'
+        printf 'id=%s\n' "$1"
+        printf 'email=%s\n' "$2"
+    } > "$mroot/config/device"
+}
+
+register_dev_id() { # id
+    [ "$profile" = full ] || return 0
+    [ -f "$mroot/config/dev-ids.txt" ] || return 0
+    if id_registered "$1"; then return 0; fi
+    printf '%s  %s\n' "$1" "device (metronome init)" >> "$mroot/config/dev-ids.txt"
+    say "  dev-id: added to config/dev-ids.txt"
+}
+
+project_branch() {
+    _b=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
+    _b=${_b#origin/}
+    [ -n "$_b" ] || _b=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)
+    case "$_b" in ''|HEAD) _b=main ;; esac
+    printf '%s' "$_b"
+}
+
+detect_stack() {
+    _p_install="(not detected)"
+    _p_run="(not detected)"
+    _p_test="(not detected)"
+    _p_lint="(not detected)"
+    if [ -f "$root/package.json" ]; then
+        _pm=npm
+        [ -f "$root/pnpm-lock.yaml" ] && _pm=pnpm
+        [ -f "$root/yarn.lock" ] && _pm=yarn
+        [ -f "$root/bun.lockb" ] && _pm=bun
+        _p_install="$_pm install"
+        _p_run="$_pm run dev"
+        if grep -q '"test"' "$root/package.json" 2>/dev/null; then _p_test="$_pm test"; fi
+        if grep -q '"lint"' "$root/package.json" 2>/dev/null; then _p_lint="$_pm run lint"; fi
+        if grep -q '"build"' "$root/package.json" 2>/dev/null; then _p_run="$_pm run build"; fi
+        return 0
+    fi
+    if [ -f "$root/pyproject.toml" ] || [ -f "$root/pytest.ini" ] || [ -f "$root/tox.ini" ]; then
+        _p_install="pip install -e .  (or: uv sync)"
+        _p_run="python -m <module>"
+        _p_test="pytest"
+        _p_lint="ruff check ."
+        return 0
+    fi
+    if [ -f "$root/requirements.txt" ]; then
+        _p_install="pip install -r requirements.txt"
+        _p_test="pytest"
+        return 0
+    fi
+    if [ -f "$root/go.mod" ]; then
+        _p_install="go mod download"
+        _p_run="go build ./..."
+        _p_test="go test ./..."
+        _p_lint="go vet ./..."
+        return 0
+    fi
+    if [ -f "$root/Cargo.toml" ]; then
+        _p_install="cargo build"
+        _p_run="cargo run"
+        _p_test="cargo test"
+        _p_lint="cargo clippy -- -D warnings"
+        return 0
+    fi
+    if [ -f "$root/composer.json" ]; then
+        _p_install="composer install"
+        _p_test="vendor/bin/phpunit"
+        return 0
+    fi
+    if [ -f "$root/Makefile" ]; then
+        _p_install="make"
+        _p_run="make"
+        _p_test="make test"
+        return 0
+    fi
+}
+
+fill_project_md() {
+    _p="$mroot/PROJECT.md"; _t="$mroot/core/templates/PROJECT.md"
+    if [ "$fill_force" != 1 ] && [ -f "$_p" ] && [ -f "$_t" ]; then
+        if [ "$(cat "$_p")" != "$(cat "$_t")" ]; then
+            say "  PROJECT.md: kept (already filled)"
+            return 0
+        fi
+    fi
+    [ -f "$_p" ] || { [ -f "$_t" ] && cp "$_t" "$_p"; }
+    [ -f "$_p" ] || { say "  PROJECT.md: missing (no template)"; return 0; }
+    if [ "$fill_force" = 1 ]; then
+        cp "$_p" "$_p.bak"
+        say "  PROJECT.md: backup at PROJECT.md.bak"
+    fi
+    # Re-running --project must not stack copies of the auto block: drop the
+    # previous block (up to the next '## ' heading, if any) before re-appending.
+    if grep -qF '## Auto-filled by metronome init' "$_p" 2>/dev/null; then
+        _tmp="$_p.tmp.$$"
+        awk '
+            /^## Auto-filled by metronome init/ { skip = 1; next }
+            skip == 1 && /^## / { skip = 0 }
+            skip == 0 { print }
+        ' "$_p" > "$_tmp"
+        mv "$_tmp" "$_p"
+    fi
+    detect_stack
+    _br=$(project_branch)
+    _prot="$_br"
+    [ "$profile" = full ] && _prot="$_br claims"
+    _name=${root##*/}
+    {
+        printf '\n'
+        printf '%s\n' '## Auto-filled by metronome init (review and refine)'
+        printf '\n'
+        printf '%s\n' "- **Project name:** $_name"
+        printf '%s\n' "- **Main branch:** $_br"
+        printf '%s\n' "- **Protected branches:** $_prot"
+        printf '%s\n' "- **Install dependencies:** $_p_install"
+        printf '%s\n' "- **Run/build:** $_p_run"
+        printf '%s\n' "- **Tests:** $_p_test"
+        printf '%s\n' "- **Lint/format:** $_p_lint"
+        printf '%s\n' "- **Acceptance gate:** $_p_test -> rc 0"
+        printf '%s\n' '- **Where task cards live:** agents/<wave>/tasks/<task-id>.md'
+    } >> "$_p"
+    say "  PROJECT.md: filled ($_p_test; gate: $_p_test rc 0)"
+}
+
+cmd_init() {
+    guard_git; guard_install; guard_layout; load_manifest
+    state_reset; state_load; load_device
+    mkdir -p "$mroot/state" "$mroot/config"
+    # A clone made from a Windows commit may carry 100644 on the CLI and hooks.
+    # Restore the executable bit locally (harmless where it is already set).
+    chmod +x "$mroot/metronome" 2>/dev/null || true
+    for _h in "$mroot/core/hooks/"*; do
+        [ -f "$_h" ] && chmod +x "$_h" 2>/dev/null || true
+    done
+
+    want_id=; want_email=; fill_force=0; do_fill=1; run_doctor=1; change_force=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --id)      [ $# -ge 2 ] || usage_error "init: --id requires a value"
+                       want_id=$2; shift ;;
+            --id=*)    want_id=${1#--id=} ;;
+            --email)   [ $# -ge 2 ] || usage_error "init: --email requires a value"
+                       want_email=$2; shift ;;
+            --email=*) want_email=${1#--email=} ;;
+            --project) fill_force=1; do_fill=1 ;;
+            --no-fill) do_fill=0 ;;
+            --force)   change_force=1 ;;
+            --no-doctor) run_doctor=0 ;;
+            *) usage_error "init: unknown option: $1" ;;
+        esac
+        shift
+    done
+
+    if [ -n "$want_id" ]; then
+        valid_id "$want_id" || usage_error "init: invalid id: $want_id (use [A-Za-z0-9._-], start with a letter/digit)"
+    fi
+
+    _id=$dev_id
+    if [ -n "$_id" ]; then
+        if [ -n "$want_id" ] && [ "$want_id" != "$_id" ]; then
+            if [ "$change_force" = 1 ]; then
+                _id=$want_id
+            else
+                say "device: kept $_id (use --force to change it to $want_id)"
+            fi
+        fi
+    else
+        _id=$want_id
+        [ -n "$_id" ] || _id=$(new_device_id)
+    fi
+
+    _email=$dev_email
+    if [ -n "$want_email" ]; then
+        _email=$want_email
+    elif [ -z "$_email" ]; then
+        _email=$(resolve_email)
+    fi
+
+    _cur_id=$(device_get id)
+    _cur_email=$(device_get email)
+    if [ ! -f "$mroot/config/device" ] || [ "$_cur_id" != "$_id" ] || [ "$_cur_email" != "$_email" ]; then
+        write_device_file "$_id" "$_email"
+        if [ -n "$_email" ]; then
+            say "device: $_id (email: $_email)"
+        else
+            say "device: $_id (no email detected; set email= in .metronome/config/device)"
+        fi
+    else
+        say "device: $_id (unchanged)"
+    fi
+    register_dev_id "$_id"
+
+    # A fresh clone has no local core.hooksPath; set it only when it is free.
+    _hp=$(git config --get core.hooksPath 2>/dev/null || true)
+    if [ -z "$_hp" ] && [ -d "$mroot/core/hooks" ]; then
+        if git config core.hooksPath "$SELF_NS/core/hooks"; then
+            say "hooks: core.hooksPath set to $SELF_NS/core/hooks"
+        fi
+    elif [ "$_hp" != "$SELF_NS/core/hooks" ]; then
+        say "hooks: kept foreign core.hooksPath ($_hp); doctor will flag it"
+    fi
+
+    if [ "$do_fill" = 1 ]; then fill_project_md; fi
+
+    if [ "$run_doctor" = 1 ]; then
+        cmd_doctor
+    fi
+    next "metronome doctor"
+    exit 0
+}
+
 # --- help / version (§6.13) -------------------------------------------------
 cmd_help() {
     cat <<'EOF'
@@ -1561,6 +1824,9 @@ usage: metronome <command> [args]
 Commands:
   start                          session entry: state + next step
   doctor                         full readiness diagnosis (gate)
+  init [--id <id>] [--email <e>] [--project] [--force]
+                                 set up this device: config/device + PROJECT.md
+                                 auto-fill, then doctor (idempotent)
   status                         installation snapshot (no network)
   board [--json]                 wave board: tasks, verdicts, cached claims
                                  (--json: pure JSON on rc 0 for scripts)
@@ -1617,6 +1883,7 @@ case "$_cmd" in
     --version|-V) cmd_version ;;
     start)      cmd_start ;;
     doctor)     cmd_doctor ;;
+    init)       cmd_init "$@" ;;
     status)     cmd_status ;;
     board)      cmd_board "$@" ;;
     task)

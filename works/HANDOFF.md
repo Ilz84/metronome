@@ -22,8 +22,11 @@
 Локальный указатель возобновления (deepwork, в `.gitignore`, не коммитится):
 `.slim/deepwork/metronome-main-upd/progress.md` — состояние проходов и следующий шаг.
 
-**Следующая задача (queued, deepwork):** упрощение установки и первого запуска —
-спека `works/spec_simple_install.md`; хед `.slim/deepwork/simple-install.md`.
+**Следующая задача (queued, deepwork):** проход 2 спеки
+`works/spec_simple_install.md` — глобальная установка инструмента (`--global`),
+`bootstrap.sh` (curl|sh по тегу), диспетчер `metronome`/`metronome-install`,
+`selfupdate`/`version`. Проход 1 (device init, one-step install) сделан;
+хед `.slim/deepwork/simple-install.md`.
 
 ## 1. Ценности (кратко)
 
@@ -43,6 +46,32 @@
 - `tests/` + `.github/workflows/ci.yml` — гейты; `VERSION`, `CHANGELOG.md` — релиз.
 
 ## 3. Текущее состояние
+
+**Сессия 2026-12-14 — упрощение установки, проход 1 (device init + one-step install):**
+
+- `install.sh install` теперь сам настраивает устройство: генерирует id
+  (`brisk-otter-42`), берёт email из git (local→global→TTY), заполняет
+  `PROJECT.md` (детект стека), ставит `core.hooksPath` при свободном слоте и
+  прогоняет `doctor`; затем предлагает коммит/пуш (`--commit`, `--push`,
+  `--no-init`, `--no-fill`, `--id=`, `--email=`). Коммит — pathspec
+  `.metronome AGENTS.md` и только в основную ветку; пуш не роняет установку.
+- Новая CLI-команда `metronome init [--id --email --project --no-fill --force]`:
+  идемпотентно создаёт `config/device`, регистрирует dev-id (`full`), заполняет
+  `PROJECT.md` (кастомный не трогает; `--project` делает `.bak`), ставит
+  `core.hooksPath` на холодном клоне и доводит до `READY`.
+- `init` только для `install`, не для `update`/`migrate` (U/S ownership).
+  Иностранный `core.hooksPath` — по-прежнему warn+NOT_READY, но `install`
+  завершается rc0 и всё равно печатает подсказку коммита (rc4 остаётся вратами
+  `doctor`/`start`).
+- **Exec-бит переживает Windows-коммит:** `--commit` пинит `--chmod=+x` для
+  `.metronome/metronome` и `core/hooks/` в индексе; `init` восстанавливает
+  `+x` на клоне. Без этого POSIX-клон Windows-коммита получал 0644 и тихо
+  неисполняемые хуки при `doctor [ok]`. Пин — INIT-11 (`ls-files -s` 100755).
+- `--project` пересобирает авто-блок, а не копит дубликаты; `.bak` сохраняется.
+- Доказательство: `tests/test_init.py` INIT-1..11; полный прогон 120 passed,
+  2 skipped. Parity/STA/DOC-1 зелёные; dogfood `sh install.sh update .` + device
+  `win-main`, doctor READY.
+- Детали — `CHANGELOG.md` (`## Unreleased`). Спека: `works/spec_simple_install.md`.
 
 **Сессия 2026-12-14 — пользовательская документация + постановка следующей задачи:**
 
@@ -409,6 +438,14 @@
 
 ## 5. Известные ограничения (не прятать)
 
+- Установка/`init`: идентичность и `PROJECT.md` создаются автоматически, но
+  `install` при иностранном `core.hooksPath` завершается rc0 с `result:
+  NOT_READY` (хуки не трогаются); rc4 — врата `doctor`/`start`. Авто-блок в
+  `PROJECT.md` пишется по-английски (ядро и так en-канон); значения помечены
+  `(not detected)`, если стек не распознан.
+- Проход 2 (global tool/bootstrap/dispatcher) ещё не начат: команды `metronome`
+  в PATH и `curl|sh` пока нет; установка — `git clone` + `sh install.sh install .`.
+
 - Теги: `v0.1.0` → `affb1ec` (legacy, без `CHANGELOG` в теге; пробел описан в
   текущем `CHANGELOG`), `v0.1.1` → `b7c0eab`, `v0.1.2` → `3a1edd5`, `v0.2.0` →
   `c5db574`, `v0.2.1` → `6671ce3`, `v0.2.2` → `a4305ed`. `REL-2`
@@ -492,6 +529,14 @@ git push origin main && git fetch origin
 
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
+
+**Последняя проверка (2026-12-14, проход 1 simple-install):** полный `pytest`
+(default `-n auto`, кэп 4) — 120 passed, 2 skipped (373 с; скипы: opt-in T4.2 и
+shellcheck). `tests/test_init.py` INIT-1..11 зелёные; `test_hooks_activation`
+и регрессия LIF/doctor/board — зелёные. `tests/parity.py --root .` — ok;
+`sh -n install.sh && dash -n install.sh && sh -n kit/metronome` — rc 0;
+`ruff check .` — ok; dogfood `sh install.sh update .`, device `win-main`,
+`doctor` — READY; `git diff --check` — rc 0.
 
 **Последняя проверка (2026-12-13, релиз `v0.2.3`, тег на merge `f59ddfb`, запушен):**
 Релизная волна r23 (коммит `638abe1`, фикс `4862a01`, merge `f59ddfb`): `pytest`

@@ -141,16 +141,23 @@ def run_cmd(sandbox_env):
         merged = dict(sandbox_env)
         if env:
             merged.update({k: str(v) for k, v in env.items()})
+        kwargs = {}
+        if input_text is None:
+            # No inherited stdin: an interactive prompt in a non-TTY test gets
+            # EOF instead of blocking the whole pytest run.
+            kwargs["stdin"] = subprocess.DEVNULL
+        else:
+            kwargs["input"] = input_text
         return subprocess.run(
             [str(a) for a in argv],
             cwd=str(cwd),
             env=merged,
-            input=input_text,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
+            **kwargs,
         )
 
     return run
@@ -257,7 +264,8 @@ def install(run_sh, install_sh, git_cmd, _install_templates):
             tmpl.mkdir(parents=True)
             subprocess.run(["git", "init", "-q", "-b", "main"], cwd=str(tmpl),
                            check=True, env=_template_env())
-            built = run_sh(install_sh, ["install", ".", *extra], cwd=tmpl, timeout=timeout)
+            built = run_sh(install_sh, ["install", ".", "--no-init", *extra],
+                           cwd=tmpl, timeout=timeout)
             assert built.returncode == 0, built.stderr
             hooks = subprocess.run(
                 ["git", "-C", str(tmpl), "config", "--get", "core.hooksPath"],

@@ -1,6 +1,9 @@
 # spec — простота установки и первого запуска (queued)
 
-> Статус: **queued** — задача для следующего прохода deepwork (новая сессия).
+> Статус: **pass 1 done (2026-12-14); pass 2 queued** — device init, one-step
+> install и авто-заполнение PROJECT.md реализованы (`tests/test_init.py`
+> INIT-1..11). Осталось: глобальная установка инструмента, `bootstrap.sh`,
+> диспетчер (§10) — следующий проход deepwork.
 > Хед возобновления: `.slim/deepwork/simple-install.md` → `.slim/deepwork/simple-install/progress.md`.
 > Цель владельца: «сделать проект максимально простым в установке и использовании для человека».
 

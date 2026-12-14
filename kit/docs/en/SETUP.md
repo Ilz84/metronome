@@ -3,32 +3,62 @@
 Done **once per device**. Only git is required (on Windows, the **Git Bash**
 bundled with git).
 
-## 1. Device
+## 1. Quick start
 
-Device identity is canonical in `.metronome/config/device` (`id=`, `email=`); git
-config `metronome.*` is only a transitional fallback. Create the device file from
-the sample (the installer never seeds it):
+Install the kit into your project with one command:
 
 ```sh
-cp .metronome/core/templates/device.sample .metronome/config/device
+git clone --depth 1 https://github.com/Ilz84/metronome.git /tmp/metronome
 ```
 
-Fill in `id=` (your dev-id) and `email=` (commit attribution). The
+```sh
+cd /path/to/your/project
+sh /tmp/metronome/install.sh install .
+```
+
+The `install` command copies the kit, then sets up this device: it generates a
+readable `id` (for example `brisk-otter-42`), takes `email=` from git, fills
+`.metronome/PROJECT.md` with detected commands and gates, enables the hooks when
+`core.hooksPath` is free, and finishes with `.metronome/metronome doctor` ->
+`result: READY`. Then it prints the commit/push commands (or asks on a
+terminal). Use `profile=` and `lang=` to choose the profile (`lite`,
+`standard`, `full`) and the document set; the default is `standard` / `en`.
+
+## 2. Another device (`init`)
+
+The project artifact (`.metronome/` and `AGENTS.md`) is committed once and shared;
+device identity is local and gitignored. On a second device, after the first push:
+
+```sh
+git pull
+.metronome/metronome init
+```
+
+`init` is idempotent: it never overwrites an existing `id` or a filled
+`.metronome/PROJECT.md`. Useful flags: `--id`, `--email`, `--project` (refill
+from an edited template, keeping `PROJECT.md.bak`), `--no-fill`, `--force`
+(change an id). The email order is `email=` in `.metronome/config/device`, then
+`git config --get user.email`, then `git config --global --get user.email`, then
+a prompt, then empty (email is optional and does not block `doctor`).
+
+## 3. Device identity
+
+Device identity is canonical in `.metronome/config/device` (`id=`, `email=`); git
+config `metronome.*` is only a transitional fallback. The
 `.metronome/core/hooks/prepare-commit-msg` hook reads `email=` from this file; if
 the file or the field is missing, it falls back to `git config metronome.email`,
 then `git config metronome.noreply` (canonical `ID+login` gets
 `@users.noreply.github.com` appended); if none is set, no trailer is added.
 
-Add your id to `.metronome/config/dev-ids.txt` as well - this file ships only with
-`profile=full` and is the shared registry of all device ids, not the current device's
-identity (do not reuse someone else's id: a shared id breaks remote co-ownership
-coordination).
+With `profile=full`, `init` adds the generated id to
+`.metronome/config/dev-ids.txt` - the shared registry of all device ids (do not
+reuse someone else's id: a shared id breaks remote co-ownership coordination).
 
-## 2. Hooks
+## 4. Hooks
 
 The `.metronome/core/hooks/pre-push` hook protects the history of protected
-branches. If the installer reported that `core.hooksPath` is free, it already
-enabled the hooks. Otherwise do this:
+branches. If `core.hooksPath` was free, `install`/`init` already enabled it.
+Otherwise do this:
 
 ```sh
 git config core.hooksPath .metronome/core/hooks
@@ -50,7 +80,7 @@ the hook reads this file, the transitional fallback is `git config metronome.pro
 master main claims
 ```
 
-## 3. Agent tool compatibility
+## 5. Agent tool compatibility
 
 The root is `AGENTS.md` (the standard read by Codex, Claude Code, Gemini CLI,
 Aider, Cursor). If your tool looks for another name, make a thin shim:
@@ -62,17 +92,14 @@ ln -s AGENTS.md CLAUDE.md        # Claude Code/Anthropic
 
 Do not duplicate rules in shims - only link to AGENTS.md.
 
-## 4. Attribution (multiple devices - one account)
+## 6. Attribution (multiple devices - one account)
 
 - The `Co-Authored-By: Agent <…>` trailer is added by the
-  `.metronome/core/hooks/prepare-commit-msg` hook: it takes `email=` from
-  `.metronome/config/device`, otherwise `git config metronome.email`, then
-  `git config metronome.noreply` (the canonical GitHub noreply `ID+login`); if none
-  is set, no trailer is added.
+  `.metronome/core/hooks/prepare-commit-msg` hook, using the email order above.
 - To fold different device emails into one canonical identity, use
   `.mailmap` (see `git help mailmap`).
 
-## 5. Merge serialization
+## 7. Merge serialization
 
 `full` profile only: merge queue is unavailable to a personal repository;
 serialization comes from the non-overlapping write zones and atomic claim by
@@ -83,21 +110,18 @@ needs a Python interpreter: the CLI tries `python3`, then `python`, and a caller
 one by exporting `METRONOME_PYTHON` (e.g. a venv) - handy on hosts without a global
 `python3` (Windows/Git Bash).
 
-## 6. Installation check
+## 8. Check, PROJECT.md, uninstall
+
+Check readiness at any time:
 
 ```sh
 .metronome/metronome doctor
 ```
 
 Expected: `result: READY` with all checks `[ok]`; before setup the command prints
-`NOT_READY` and the fix commands.
-
-## 7. Fill in PROJECT.md
-
-Write down the environment commands, gates, main/protected branches, hot files,
-and backlog path - the core refers to this file.
-
-## 8. Uninstall
+`NOT_READY` and the fix commands. `PROJECT.md` is auto-filled by `init`; review
+the `Auto-filled by metronome init` block and refine the purpose, gates and hot
+files - the core refers to this file.
 
 Removal is `sh install.sh uninstall [target]`; on a terminal it asks for
 confirmation, `--yes`/`-y` skips the prompt, and non-interactive use (scripts/CI)

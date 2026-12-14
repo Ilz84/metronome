@@ -27,6 +27,13 @@ arg_profile=
 arg_lang=
 dry_run=0
 yes=0
+no_init=0
+init_nofill=0
+init_id=
+init_email=
+init_force=0
+do_commit=0
+do_push=0
 
 # Globals initialised for `set -u`.
 legacy=0
@@ -56,13 +63,17 @@ action=
 say()  { printf '%s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+next() { printf 'next: %s\n' "$*"; }
 
 usage() {
     cat <<'EOF'
-usage: sh install.sh <command> [target] [profile=lite|standard|full] [lang=<xx>] [--dry-run] [--yes]
+usage: sh install.sh <command> [target] [profile=lite|standard|full] [lang=<xx>]
+                    [--no-init] [--no-fill] [--id=<id>] [--email=<e>]
+                    [--commit] [--push] [--dry-run] [--yes]
 
 commands:
-  install    create or re-apply the .metronome layout
+  install    create or re-apply the .metronome layout, then set up this
+             device (id/email + PROJECT.md auto-fill) and run doctor
   update     replace the metronome-owned zone, keep user-owned files
   status     show installation state
   uninstall  remove the metronome-owned zone (user data is preserved)
@@ -74,12 +85,26 @@ if [ $# -gt 0 ]; then
     cmd=$1
     shift
 fi
-for a in "$@"; do
+while [ $# -gt 0 ]; do
+    a=$1
     case "$a" in
         profile=*) arg_profile=${a#profile=} ;;
         lang=*)    arg_lang=${a#lang=} ;;
         --dry-run) dry_run=1 ;;
         -y|--yes)  yes=1 ;;
+        --no-init) no_init=1 ;;
+        --no-fill) init_nofill=1 ;;
+        --commit)  do_commit=1 ;;
+        --push)    do_commit=1; do_push=1 ;;
+        --force)   init_force=1 ;;
+        --id=*)    init_id=${a#--id=} ;;
+        --email=*) init_email=${a#--email=} ;;
+        --id)
+            [ $# -ge 2 ] || die "--id requires a value"
+            init_id=$2; shift ;;
+        --email)
+            [ $# -ge 2 ] || die "--email requires a value"
+            init_email=$2; shift ;;
         -h|--help) usage; exit 0 ;;
         -*)        die "unknown option: $a" ;;
         *)
@@ -87,6 +112,7 @@ for a in "$@"; do
             else die "unexpected argument: $a"
             fi ;;
     esac
+    shift
 done
 [ -n "$target" ] || target=.
 [ -d "$target" ] || die "project directory not found: $target"
@@ -554,7 +580,6 @@ report() {
     else
         say "  core.hooksPath: not touched: ${hp_prev:-unset} (hooks inactive)"
     fi
-    say "next: fill $NS/PROJECT.md, then run: .metronome/metronome doctor"
 }
 
 apply_layout2() {
@@ -647,7 +672,12 @@ print_dry_run() {
     say "  lang:    $lang"
     say "  would replace: metronome, .gitattributes, .gitignore, core/, docs/$lang/, manifest.txt"
     say "  would seed (create-if-absent): PROJECT.md, config/protected$([ "$profile" = full ] && printf ', config/dev-ids.txt')"
-    say "  config/device is never seeded"
+    if [ "$cmd" = install ] && [ "$no_init" != 1 ]; then
+        say "  would init device: config/device (generated id$([ -n "$init_id" ] && printf ' %s' "$init_id"), email), PROJECT.md auto-fill"
+        say "  would run: .metronome/metronome doctor"
+    else
+        say "  init: skipped"
+    fi
     if [ "$legacy" = 1 ]; then
         _oldver=$(manifest_get version)
         [ -n "$_oldver" ] || _oldver=1
@@ -656,6 +686,99 @@ print_dry_run() {
         say "  would prune: $NS/hooks/, $NS/tools/, $NS/templates/, flat $NS/docs/*.md"
     fi
     say "next: run the same command without --dry-run"
+}
+
+# --- device init + commit suggestion (install only) -------------------------
+# The CLI owns the single device/PROJECT.md logic (kit/metronome init). The
+# installer only drives it: run with --no-doctor, then run doctor itself so the
+# installer can print one final `next:` and a commit/push suggestion.
+run_cli_init() {
+    _log="$target/$NS/state/tmp/init.$$"
+    mkdir -p "$target/$NS/state/tmp"
+    set +e
+    (
+        cd "$target" || exit 1
+        set -- init --no-doctor
+        if [ -n "$init_id" ]; then set -- "$@" --id "$init_id"; fi
+        if [ -n "$init_email" ]; then set -- "$@" --email "$init_email"; fi
+        if [ "$init_nofill" = 1 ]; then set -- "$@" --no-fill; fi
+        if [ "$init_force" = 1 ]; then set -- "$@" --force; fi
+        sh .metronome/metronome "$@"
+    ) > "$_log" 2>&1
+    _rc=$?
+    set -e
+    grep -v '^next:' "$_log" || true
+    rm -f "$_log"
+    return "$_rc"
+}
+
+run_cli_doctor() {
+    _log="$target/$NS/state/tmp/doctor.$$"
+    mkdir -p "$target/$NS/state/tmp"
+    set +e
+    ( cd "$target" && sh .metronome/metronome doctor ) > "$_log" 2>&1
+    _rc=$?
+    set -e
+    grep -v '^next:' "$_log" || true
+    rm -f "$_log"
+    return "$_rc"
+}
+
+current_branch() { git -C "$target" rev-parse --abbrev-ref HEAD 2>/dev/null || true; }
+
+base_branch() {
+    _bb=$(git -C "$target" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
+    _bb=${_bb#origin/}
+    [ -n "$_bb" ] || _bb=main
+    printf '%s' "$_bb"
+}
+
+commit_install() {
+    _br=$(current_branch); _base=$(base_branch)
+    if [ -z "$_br" ] || [ "$_br" = HEAD ]; then
+        warn "not committing: detached HEAD"
+        return 1
+    fi
+    if [ "$_br" != "$_base" ]; then
+        warn "not committing: current branch '$_br' is not the main branch '$_base'"
+        return 1
+    fi
+    git -C "$target" add .metronome AGENTS.md || return 1
+    # File-mode is recorded at `git add`. A Windows commit otherwise stores the
+    # CLI and hooks as 100644, so a POSIX clone's `init`/hooks silently lose the
+    # executable bit. Pin 100755 in the index (no-op where it is already set).
+    git -C "$target" add --chmod=+x .metronome/metronome .metronome/core/hooks || return 1
+    if git -C "$target" diff --cached --quiet -- .metronome AGENTS.md; then
+        say "commit: nothing to commit"
+        return 0
+    fi
+    git -C "$target" commit -m "chore: install metronome" -- .metronome AGENTS.md || return 1
+    say "commit: chore: install metronome"
+    return 0
+}
+
+push_install() {
+    _br=$(current_branch)
+    if ! git -C "$target" remote get-url origin >/dev/null 2>&1; then
+        warn "not pushing: no 'origin' remote"
+        return 1
+    fi
+    if git -C "$target" push origin "$_br"; then
+        say "push: origin $_br"
+        return 0
+    fi
+    warn "push failed; the install is READY locally"
+    return 1
+}
+
+print_commit_help() {
+    _br=$(current_branch); { [ -n "$_br" ] && [ "$_br" != HEAD ]; } || _br=main
+    say "to share this install (commit + push):"
+    say "  git add .metronome AGENTS.md"
+    say "  git add --chmod=+x .metronome/metronome .metronome/core/hooks"
+    say "  git commit -m \"chore: install metronome\""
+    say "  git push origin $_br"
+    say "note: other devices see .metronome/ only after you push."
 }
 
 do_install() {
@@ -687,6 +810,76 @@ do_install() {
         action=installed
     fi
     apply_layout2
+
+    # Device + PROJECT.md + doctor: on `install` only. `update` must not touch
+    # user/session state (LIF-5 U5) nor turn a registry-less update into an error.
+    if [ "$cmd" != install ]; then
+        return 0
+    fi
+    if [ "$no_init" = 1 ]; then
+        say "init: skipped (--no-init)"
+        next "run: .metronome/metronome init && .metronome/metronome doctor"
+        return 0
+    fi
+    if ! in_git; then
+        warn "target is not a git repository - device init skipped"
+        next "git init, then re-run: sh <kit-checkout>/install.sh install $target"
+        return 0
+    fi
+
+    if ! run_cli_init; then
+        say "ERROR: device init failed; the layout is installed"
+        next "review the output above, then: .metronome/metronome init"
+        exit 1
+    fi
+
+    _drc=0
+    run_cli_doctor || _drc=$?
+    if [ "$_drc" -eq 4 ]; then
+        # The layout and device are in place; readiness is not. A foreign
+        # core.hooksPath is a supported "warn, do not touch" state, so install
+        # itself succeeds and points at doctor for the fix (rc4 stays the gate
+        # of `doctor`/`start`, not of the installer).
+        print_commit_help
+        next "run the fix commands above, then: .metronome/metronome doctor"
+        return 0
+    fi
+    if [ "$_drc" -ne 0 ]; then
+        say "ERROR: doctor failed (rc=$_drc)"
+        next "review the output above, then: .metronome/metronome doctor"
+        exit 1
+    fi
+
+    _committed=0
+    if [ "$do_commit" = 1 ]; then
+        if commit_install; then _committed=1; fi
+    elif [ -t 0 ]; then
+        printf 'commit and push the install? [y/N] ' >&2
+        read -r _ans || _ans=
+        case "$_ans" in
+            y|Y|yes|YES) if commit_install; then _committed=1; do_push=1; fi ;;
+        esac
+    fi
+
+    _pushed=0
+    if [ "$do_push" = 1 ] && [ "$_committed" = 1 ]; then
+        if push_install; then _pushed=1; fi
+    fi
+
+    if [ "$_pushed" = 1 ]; then
+        say "other devices: git pull && .metronome/metronome init"
+        next "metronome start"
+        return 0
+    fi
+    _br=$(current_branch); { [ -n "$_br" ] && [ "$_br" != HEAD ]; } || _br=main
+    if [ "$_committed" = 1 ]; then
+        say "to share this install: git push origin $_br"
+        next "git push origin $_br   (then: metronome start)"
+        return 0
+    fi
+    print_commit_help
+    next "git add .metronome AGENTS.md && git add --chmod=+x .metronome/metronome .metronome/core/hooks && git commit -m \"chore: install metronome\" && git push origin $_br"
+    return 0
 }
 
 do_status() {
