@@ -70,6 +70,13 @@ provides `sh`), so there is nothing to install separately.
 git clone --depth 1 https://github.com/Ilz84/metronome.git /tmp/metronome
 ```
 
+*Optional:* the global command is installed once per machine (user-level, no
+sudo); afterwards `metronome install` is enough inside a project:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+```
+
 **Step 2. Install into your project.**
 
 ```sh

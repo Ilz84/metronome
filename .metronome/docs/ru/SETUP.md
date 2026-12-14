@@ -128,3 +128,19 @@ ln -s AGENTS.md CLAUDE.md        # Claude Code/Anthropic
 подтверждение, `--yes`/`-y` пропускает вопрос, а неинтерактивный запуск
 (скрипты/CI) идёт без вопроса. M-зона metronome удаляется, пользовательские
 файлы (`PROJECT.md`, `config/`, `state/`) сохраняются.
+
+## 9. Глобальная команда (опционально)
+
+Поставь инструмент один раз на машину (user-level, без sudo), затем используй
+`metronome` из любого каталога. Сетевой вход — `bootstrap.sh`, закреплённый по
+тегу релиза:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+```
+
+В проекте `metronome install` выполняет тот же поток, что `install.sh install .`;
+внутри установленного проекта `metronome` передаёт команды в `.metronome/metronome`;
+`metronome selfupdate` обновляет кэш инструмента; `metronome version` показывает
+версии инструмента и проекта (и дрейф). Переопределения: `METRONOME_SHARE`,
+`METRONOME_BIN`, `METRONOME_URL`.

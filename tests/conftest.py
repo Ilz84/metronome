@@ -33,6 +33,7 @@ _IGNORE = {
 
 _SANDBOX_TOP_LEVEL = (
     "install.sh",
+    "bootstrap.sh",
     "AGENTS-BLOCK.md",
     "AGENTS-BLOCK.ru.md",
     "VERSION",

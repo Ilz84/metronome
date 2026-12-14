@@ -22,11 +22,9 @@
 Локальный указатель возобновления (deepwork, в `.gitignore`, не коммитится):
 `.slim/deepwork/metronome-main-upd/progress.md` — состояние проходов и следующий шаг.
 
-**Следующая задача (queued, deepwork):** проход 2 спеки
-`works/spec_simple_install.md` — глобальная установка инструмента (`--global`),
-`bootstrap.sh` (curl|sh по тегу), диспетчер `metronome`/`metronome-install`,
-`selfupdate`/`version`. Проход 1 (device init, one-step install) сделан;
-хед `.slim/deepwork/simple-install.md`.
+**Следующая задача:** проходов у `simple-install` больше нет (1 и 2 сделаны).
+Остаётся релиз `v0.2.4` (тег/пуш — по явной просьбе владельца) и бэклог ниже.
+Хед `.slim/deepwork/simple-install.md`.
 
 ## 1. Ценности (кратко)
 
@@ -46,6 +44,36 @@
 - `tests/` + `.github/workflows/ci.yml` — гейты; `VERSION`, `CHANGELOG.md` — релиз.
 
 ## 3. Текущее состояние
+
+**Сессия 2026-12-14 — упрощение установки, проход 2 (глобальный инструмент):**
+
+- `install.sh --global` собирает user-level инструмент: кэш
+  `${METRONOME_SHARE:-~/.local/share/metronome}/kit/<version>/` (temp→swap→
+  `current`, атомарно) и диспетчер `${METRONOME_BIN:-~/.local/bin}/metronome`
+  (temp+mv). Без sudo, без системных каталогов; PATH-подсказка — одна строка.
+  `--global` отвергает `--dry-run/--commit/--push`; без соседнего `kit/` —
+  честный отказ с подсказкой на `bootstrap.sh`.
+- `bootstrap.sh` — единый сетевой вход (проект и `--global`): `DEFAULT_REF`
+  запечён и равен `VERSION` (сейчас `v0.2.4`), клон сверяет тег↔`VERSION`,
+  `--ref main` — явный opt-in, `--from` — офлайн/тесты, флаги установки
+  пробрасываются.
+- Диспетчер: вне проекта — `install`/`update`/`selfupdate`/`version`/`help`;
+  внутри `.metronome`-проекта — forward-by-default в `.metronome/metronome`
+  (включая `init`, `board`, `task`); `upgrade` берёт путь кэша; `version`
+  показывает версии инструмента и проекта (и дрейф); `selfupdate` сортирует
+  теги численно (`v0.10.0 > v0.9.0`), `--check` печатает выбор, `--from`
+  офлайн. `install/update` с флагом/`key=value` первым токеном берут корень
+  репо (работа из подкаталога).
+- Исправлен баг, найденный GLB-3: диспетчер дублировал команду (`board board`).
+- Доказательство: `tests/test_global.py` GLB-1..11 (temp-HOME, без сети,
+  реальный `~/.local` не трогается); полный прогон 130 passed, 2 skipped;
+  parity/STA/REL/DOG зелёные. Реальная установка на win-main:
+  `sh install.sh --global` → `~/.local/bin/metronome version` = 0.2.4.
+- Oracle: pass-2 gate attempt 1 NOT READY (P1: `DEFAULT_REF=v0.2.3` указывал на
+  тег без `bootstrap.sh`/`--global`) → бамп `VERSION`/URL до 0.2.4, атомарная
+  запись диспетчера, GLB-10/11 → attempt 2 **APPROVE**.
+- Релиз `v0.2.4` не поставлен (нужна явная просьба владельца); CHANGELOG
+  `## 0.2.4 — 2026-12-14`, dogfood manifest/marker 0.2.4.
 
 **Сессия 2026-12-14 — упрощение установки, проход 1 (device init + one-step install):**
 
@@ -461,6 +489,12 @@
   `claims_others_remove` + `state_write`); прежняя оговорка HANDOFF была устаревшей.
 - Инвариант «вердикт ↔ squash» обеспечен patch-id-сверкой; при конфликтах/base-дрейфе
   `merge` останавливается и требует ручного разбора (это безопасный отказ).
+- Глобальный инструмент (`v0.2.4`) не прунит старые `kit/<version>/` (~MB/версию);
+  прерванный `--global` может оставить `kit/.tmp.<pid>`/`<v>.old.<pid>` — работает
+  дальше (`selfupdate`), но мусор не подметается. Диспетчер трактует первый
+  токен-путь с `=`/`-` как флаг, а не target (трейд ради `install --dry-run` из
+  подкаталога); `upgrade` вне проекта — подсказка, не команда. Checksum не
+  обещается: целостность держится на пине по тегу и сверке `VERSION`.
 - Shellcheck — opt-in; в CI нет притворного шага.
 - `release-check` теперь запускается на push тега (`tags: ['v*']`); джоб `test`
   тянет теги (`fetch-depth: 0`) — от этого зависит `REL-2`.
@@ -511,7 +545,7 @@ uv sync --dev                 # либо просто `uv run …` создас�
 # паритет en/ru
 .venv/Scripts/python.exe tests/parity.py --root .   # (на POSIX: .venv/bin/python)
 # синтаксис
-sh -n install.sh && dash -n install.sh && sh -n kit/metronome
+sh -n install.sh && dash -n install.sh && sh -n bootstrap.sh && dash -n bootstrap.sh && sh -n kit/metronome
 .venv/Scripts/python.exe -m py_compile kit/tools/claim.py   # (на POSIX: python3)
 # dogfood
 .metronome/metronome doctor
@@ -529,6 +563,15 @@ git push origin main && git fetch origin
 
 DoD волны: `pytest` 0 failed; parity ok; синтаксис rc 0; `doctor` READY; CI зелёный;
 нет висячих путей; правило живёт в одном месте.
+
+**Последняя проверка (2026-12-14, проход 2 simple-install):** полный `pytest`
+(default `-n auto`, кэп 4) — 130 passed, 2 skipped (389.57 с; скипы: opt-in
+T4.2 и shellcheck). `test_global.py` GLB-1..11 (42 с), целевой набор
+init/static/REL/DOG — 34 passed, 1 skipped. `tests/parity.py --root .` — ok;
+`sh -n`/`dash -n` для `install.sh` и `bootstrap.sh` — rc 0; `ruff check .` — ok;
+dogfood `sh install.sh update .` → manifest/marker 0.2.4; реальная глобальная
+установка `sh install.sh --global` → `metronome version` = `tool: 0.2.4`,
+`project: 0.2.4`; oracle gate attempt 2 — APPROVE.
 
 **Последняя проверка (2026-12-14, проход 1 simple-install):** полный `pytest`
 (default `-n auto`, кэп 4) — 120 passed, 2 skipped (373 с; скипы: opt-in T4.2 и

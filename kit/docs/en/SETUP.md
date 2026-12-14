@@ -127,3 +127,18 @@ Removal is `sh install.sh uninstall [target]`; on a terminal it asks for
 confirmation, `--yes`/`-y` skips the prompt, and non-interactive use (scripts/CI)
 proceeds without prompting. The metronome-owned zone is removed while user files
 (`PROJECT.md`, `config/`, `state/`) are preserved.
+
+## 9. Global command (optional)
+
+Install the tool once per machine (user-level, no sudo), then use `metronome`
+from any directory. The network entry is `bootstrap.sh` pinned to a release tag:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+```
+
+In a project `metronome install` runs the same flow as `install.sh install .`;
+inside an installed project `metronome` forwards to `.metronome/metronome`;
+`metronome selfupdate` refreshes the tool cache; `metronome version` shows the
+tool and project versions (and drift). Overrides: `METRONOME_SHARE`,
+`METRONOME_BIN`, `METRONOME_URL`.

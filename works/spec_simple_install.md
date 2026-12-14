@@ -1,9 +1,10 @@
-# spec — простота установки и первого запуска (queued)
+# spec — простота установки и первого запуска (done)
 
-> Статус: **pass 1 done (2026-12-14); pass 2 queued** — device init, one-step
-> install и авто-заполнение PROJECT.md реализованы (`tests/test_init.py`
-> INIT-1..11). Осталось: глобальная установка инструмента, `bootstrap.sh`,
-> диспетчер (§10) — следующий проход deepwork.
+> Статус: **done (2026-12-14)** — проход 1 (device init, one-step install,
+> авто-PROJECT.md; `tests/test_init.py` INIT-1..11) и проход 2 (глобальный
+> инструмент `metronome`, `bootstrap.sh`, `selfupdate`; `tests/test_global.py`
+> GLB-1..11) реализованы и приняты гейтом. Осталось: тег `v0.2.4` — по явной
+> просьбе владельца.
 > Хед возобновления: `.slim/deepwork/simple-install.md` → `.slim/deepwork/simple-install/progress.md`.
 > Цель владельца: «сделать проект максимально простым в установке и использовании для человека».
 
@@ -240,20 +241,27 @@ $ .metronome/metronome init        # свой id/email, doctor → READY
   — kit в проект + device-init (W2) + заполнение PROJECT.md (W3) + `doctor`.
 - `metronome init [--id <id>] [--email <email>] [--project]` — устройство: `config/device`
   + запись dev-id + `doctor`; идемпотентно.
-- `metronome selfupdate [<version>|--from <tag>]` — обновить кэш (по умолчанию — последний тег).
+- `metronome selfupdate [<version>|--from <tag>]` — обновить кэш (по умолчанию —
+  последний тег; числовое сравнение версий; `--check` только печатает выбор).
 - `metronome version` — версия инструмента и версия проекта (и дрейф).
 - Существующие `upgrade`/`update` берут kit **из кэша**, а не из произвольного чек-аута.
-
+- Сетевой вход — `bootstrap.sh` (пин по тегу); `install.sh --global` строит кэш
+  из чек-аута и годится для офлайна/`selfupdate --from`.
 ### 10.5 Целевые сценарии (минимум участия человека)
 
 **Один раз на машину:**
 ```
-$ curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.3/install.sh | sh -s -- --global
+$ curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
 metronome: global install
-  kit       v0.2.3 -> ~/.local/share/metronome/kit/0.2.3
+  kit       v0.2.4 -> ~/.local/share/metronome/kit/0.2.4
   command   ~/.local/bin/metronome   (~/.local/bin уже в PATH)
 done. В проекте: metronome install
 ```
+
+> Сетевой вход один — `bootstrap.sh` по тегу: он клонирует **тот же** тег и
+> вызывает `install.sh --global` из чек-аута (`DEFAULT_REF` в скрипте совпадает
+> с `VERSION`). Голый `curl .../install.sh | sh` не может собрать кэш (у пайпа
+> нет соседнего `kit/`) и честно отказывает с подсказкой на `bootstrap.sh`.
 
 **В проекте (первый человек):**
 ```
@@ -312,7 +320,8 @@ $ metronome update              # перезапись M-зоны проекта
 - **Единый профиль** на всех устройствах (решение §7.2) убирает «работает, только где есть Python».
 - **Безопасность отказа:** диспетчер пишет только в свой кэш; `install`/`init` идемпотентны;
   `update` не трогает U/S.
-- **Доверие:** один раз, user-level, по тегу, с проверяемой суммой, без телеметрии и sudo.
+- **Доверие:** один раз, user-level, по тегу, без телеметрии и sudo; bootstrap
+  сверяет `VERSION` клона с запрошенным тегом.
 - **Windows:** только Git Bash; никакого админа/реестра.
 
 ### 10.8 Риски и смягчения
@@ -321,7 +330,7 @@ $ metronome update              # перезапись M-зоны проекта
 |---|---|
 | Коллизия имён global vs `.metronome/metronome` | одна команда с режимом по cwd, либо имя `metronome-install` |
 | Разные версии инструмента на устройствах | `version` показывает дрейф; `update` сводит проект к одной версии |
-| Supply chain при `curl \| sh` | пин по тегу + checksum; `@main` — явный opt-in |
+| Supply chain при `curl \| sh` | пин по тегу + сверка `VERSION`; `@main` — явный opt-in |
 | Расхождение профилей устройств | единый дефолт `standard` (§7.2) |
 | Ненужный авто-пуш | пуш только по `--push`/`y`; по умолчанию печатаем команды |
 

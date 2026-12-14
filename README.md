@@ -68,6 +68,13 @@ Metronome **ничего не устанавливает** и не тянет з
 git clone --depth 1 https://github.com/Ilz84/metronome.git /tmp/metronome
 ```
 
+*Необязательно:* глобальная команда ставится один раз на машину (без sudo,
+user-level); дальше в проекте достаточно `metronome install`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+```
+
 **Шаг 2. Поставить в свой проект.**
 
 ```sh

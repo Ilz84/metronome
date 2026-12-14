@@ -15,7 +15,7 @@ from conftest import read_text, requires_sh
 
 
 def _shell_files(root):
-    files = [root / "install.sh", root / "kit" / "metronome"]
+    files = [root / "install.sh", root / "bootstrap.sh", root / "kit" / "metronome"]
     files += sorted((root / "kit" / "hooks").glob("*"))
     return [p for p in files if p.is_file()]
 
@@ -141,6 +141,7 @@ def test_sta8_no_cyrillic_in_en_set(workspace_root):
     """STA-8 (§14, spec_i18n §4.1): the en set has no Cyrillic characters."""
     targets = [
         workspace_root / "install.sh",
+        workspace_root / "bootstrap.sh",
         workspace_root / "AGENTS-BLOCK.md",
         workspace_root / "kit" / "metronome",
         workspace_root / "kit" / "hooks",
