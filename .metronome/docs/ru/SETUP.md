@@ -135,11 +135,11 @@ ln -s AGENTS.md CLAUDE.md        # Claude Code/Anthropic
 ## 9. Глобальная команда (опционально)
 
 Поставь инструмент один раз на машину (user-level, без sudo), затем используй
-`metronome` из любого каталога. Сетевой вход — `bootstrap.sh`, закреплённый по
-тегу релиза:
+`metronome` из любого каталога. Сетевой вход — `bootstrap.sh` из переходящего
+тега `latest` (всегда последний релиз):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 ```
 
 В проекте `metronome install` выполняет тот же поток, что `install.sh install .`;
@@ -173,10 +173,10 @@ git clone --depth 1 https://github.com/Ilz84/metronome.git ~/metronome-kit
 sh ~/metronome-kit/install.sh install "$(git rev-parse --show-toplevel)"
 ```
 
-Короткий однострочник по закреплённому тегу — после публикации тега релиза:
+Короткий однострочник из переходящего тега `latest` — более короткий путь:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh
 ```
 
 На втором устройстве: `git pull && sh .metronome/metronome init`. Опциональный

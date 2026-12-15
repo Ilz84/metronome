@@ -117,3 +117,31 @@ def test_doc2_no_broken_manual_worktree_recipe(repo_src):
         "COORDINATION documents a manual worktree recipe; DOC-2 requires it to be "
         "reproducible in a temp repo (or removed in favour of the CLI registry)"
     )
+
+
+BOOTSTRAP_URL_RE = re.compile(
+    r"raw\.githubusercontent\.com/Ilz84/metronome/([^/\s`]+)/bootstrap\.sh"
+)
+USER_DOCS = (
+    "README.md",
+    "README.en.md",
+    "kit/docs/en/GUIDE.md",
+    "kit/docs/ru/GUIDE.md",
+    "kit/docs/en/SETUP.md",
+    "kit/docs/ru/SETUP.md",
+)
+
+
+@pytest.mark.stage1
+def test_doc4_user_docs_use_moving_latest_bootstrap_tag(workspace_root):
+    """DOC-4: all user docs share one moving `latest` URL, not a pinned release."""
+    problems = []
+    for rel in USER_DOCS:
+        text = read_text(workspace_root / rel)
+        refs = BOOTSTRAP_URL_RE.findall(text)
+        if not refs:
+            problems.append(f"{rel}: no bootstrap URL found")
+        for ref in refs:
+            if ref != "latest":
+                problems.append(f"{rel}: pinned bootstrap ref {ref!r}")
+    assert not problems, "\n".join(problems)

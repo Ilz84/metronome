@@ -17,6 +17,9 @@ Metronome не тянет сервисов и не ставит зависимо
 (а для `full` ещё Python) и один remote-репозиторий, куда у тебя есть доступ на
 push. Один проект — один владелец; несколько аккаунтов не поддерживаются.
 
+Примеры с `curl` ниже используют переходящий тег `latest`: он всегда указывает
+на коммит последнего релиза.
+
 ### Linux
 
 **Глобальный инструмент.** Поставь `git` и `curl` штатным пакетным менеджером
@@ -24,7 +27,7 @@ push. Один проект — один владелец; несколько а
 
 ```sh
 sudo apt install -y git curl
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 export PATH="$HOME/.local/bin:$PATH"
 metronome version
@@ -55,7 +58,7 @@ cmd): в нём есть `git`, `sh` и `curl`. Все команды ниже �
 **Глобальный инструмент.** Выполни:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 export PATH="$HOME/.local/bin:$PATH"
 metronome version
@@ -93,7 +96,7 @@ git config --global user.email "you@example.com"
 **Глобальный инструмент.** Выполни:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 export PATH="$HOME/.local/bin:$PATH"
 metronome version
@@ -135,7 +138,7 @@ sh ~/metronome-kit/install.sh install . profile=full
 ```
 
 Онлайновый вариант без kit-чекаута — выполнить из корня проекта:
-`curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- profile=full`
+`curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- profile=full`
 (добавь `lang=ru` при необходимости).
 
 ## Удаление

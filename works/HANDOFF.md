@@ -48,6 +48,21 @@ follow-up из §4 закрыты (сессия 2026-12-15, «полировка
 
 ## 3. Текущее состояние
 
+**Сессия 2026-12-15 — переходящий тег `latest`:**
+
+- Все пользовательские URL установки (`README.md`, `README.en.md`,
+  `kit/docs/{en,ru}/{GUIDE,SETUP}.md` — 16 мест) переведены на
+  `https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh`.
+- Создан и запушен подвижный lightweight-тег `latest` на коммит последнего
+  релиза `v0.2.4` (`89cb00b`); `latest` — алиас, релизные теги `v*` не
+  двигаются. `bootstrap.sh` не меняет `DEFAULT_REF` (`v0.2.4` = `VERSION`):
+  на релизном коммите он и так совпадает с `latest`; при выпуске нового
+  релиза `DEFAULT_REF`/`VERSION` бампятся и `latest` переносится на новый
+  релизный коммит (`git tag -f latest <release-commit> && git push --force
+  origin latest`).
+- DOC-4 в `tests/test_docs_integrity.py` не даёт вернуть пин `vX.Y.Z`/`main`
+  в пользовательские инструкции; строка добавлена в `works/spec_tests.md`.
+
 **Сессия 2026-12-15 — руководство для новичка + README:**
 
 - `kit/docs/{ru,en}/GUIDE.md` — пошаговые инструкции: установка глобально и в
@@ -560,6 +575,11 @@ follow-up из §4 закрыты (сессия 2026-12-15, «полировка
   текущем `CHANGELOG`), `v0.1.1` → `b7c0eab`, `v0.1.2` → `3a1edd5`, `v0.2.0` →
   `c5db574`, `v0.2.1` → `6671ce3`, `v0.2.2` → `a4305ed`, `v0.2.3` → `f59ddfb`,
   `v0.2.4` → `89cb00b`. `REL-2` проверяет согласованность каждого `v*`-тега.
+- Подвижный тег `latest` — алиас на коммит последнего релиза (сейчас `latest`
+  → `v0.2.4` → `89cb00b`). Он не является релизным тегом и переносится вручную
+  при выпуске нового релиза; `bootstrap.sh` в релизном коммите пиннит
+  `DEFAULT_REF=v<VERSION>`, поэтому установка через `latest/bootstrap.sh`
+  воспроизводима и сверяет `VERSION` тега. `v*`-теги по-прежнему неизменяемы.
 - `standard` по умолчанию **не содержит реестра**: `task take/heartbeat/release/list`
   требуют `full`. Это осознанный дизайн, теперь честно описанный в доках.
 - Demo-волна есть (`agents/demo/**`, merge `c99f9ac`), но это одна волна; полный
@@ -646,6 +666,10 @@ find kit -name '*.py' -not -path '*/__pycache__/*' | sort | xargs .venv/Scripts/
 sh install.sh update .
 # shellcheck (opt-in)
 METRONOME_SHELLCHECK=1 .venv/Scripts/pytest.exe -q -n0 tests/test_static.py::test_sta7_shellcheck
+# выпуск релиза: сначала бамп VERSION/CHANGELOG/DEFAULT_REF в релизном коммите,
+# затем тег vX.Y.Z; подвижный latest переносится на этот же релизный коммит
+git tag -a "v${VERSION}" -m "metronome v${VERSION}" && git push origin "v${VERSION}"
+git tag -f latest "v${VERSION}" && git push --force origin latest
 # push (remote origin = https://github.com/Ilz84/metronome; на win-main у HTTPS
 # есть credentials через Git Credential Manager — push работает через origin.
 # SSH-URL ниже — запасной вариант для хостов без GCM; не меняет origin)
@@ -676,6 +700,17 @@ opt-in T4.2, shellcheck и POSIX-only pty TTY-тест). Targeted
 `bootstrap.sh`, `kit/metronome` — rc 0; `ruff check .` — ok; dogfood
 `sh install.sh update .` → `.metronome/docs/ru/GUIDE.md` и `CORE.md`
 синхронизированы; `doctor` — READY.
+
+**Последняя проверка (2026-12-15, переходящий тег `latest`):** полный `pytest`
+(default `-n auto`, кэп 4) — 143 passed, 3 skipped (433.82 с; скипы: opt-in
+T4.2, shellcheck и POSIX-only pty TTY-тест); targeted
+`tests/test_docs_integrity.py tests/test_static.py tests/test_global.py
+tests/test_release_integrity.py` — 26 passed, 1 skipped. `tests/parity.py
+--root .` — ok; `sh -n`/`dash -n` для `bootstrap.sh`, `install.sh` — rc 0;
+`ruff check .` — ok; dogfood `sh install.sh update .` синхронизирован;
+`doctor` — READY (warn registry: no python interpreter); `git diff --check` —
+rc 0. Тег `latest` (lightweight) → коммит релиза `v0.2.4` (`89cb00b`),
+запушен в origin; `v*`-теги не двигались.
 
 **Последняя проверка (2026-12-15, мелкая полировка перед релизом):** полный
 `pytest` (default `-n auto`, кэп 4) — 142 passed, 3 skipped (424.68 с; скипы:

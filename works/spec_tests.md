@@ -282,6 +282,7 @@ tests/
 |---|---|---|---|
 | DOC-1 | 1 | §5.1–5.3, §7.6, §13/Ф0.3–0.5, Ф0.7 | Все пути `.metronome/…`, `agents/…`, `claims/…`, упомянутые в README, AGENTS-BLOCK, kit/docs/en, kit/PROJECT, kit/templates/en, существуют в дереве после свежего install (висячая ссылка = красный тест). Скан — по en-канону; ru-пути контролирует паритет-проверка №5 (LANG-9). Канон путей и таблица дрейфов — spec_layout §6. Whitelist runtime-файлов: `.metronome/state/state.json` |
 | DOC-2 | 1 | §4.3, §13/Ф0.4 | Если в COORDINATION сохранён ручной путь взятия задачи — команды из него воспроизводятся в temp-репо (rc=0) и чистятся без мусора (`git worktree list` пуст); если путь удалён (T1.5 выбрал claim.py) — тест подтверждает отсутствие ссылок (через DOC-1) |
+| DOC-4 | 1 | §7.6, spec_simple_install | Пользовательские доки (`README.md`, `README.en.md`, `kit/docs/{en,ru}/{GUIDE,SETUP}.md`) используют ровно один подвижный URL `.../latest/bootstrap.sh`; пин на `vX.Y.Z`/`main` в инструкциях ловится |
 
 ### 6.14 Релизная целостность (`test_release_integrity.py`)
 

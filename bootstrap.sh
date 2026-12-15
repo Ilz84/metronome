@@ -2,13 +2,15 @@
 # bootstrap.sh - one network entry point for the metronome kit.
 #
 # In a project (install the artifact):
-#   curl -fsSL <pinned-tag-url>/bootstrap.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh
 # Once per machine (install the global tool):
-#   curl -fsSL <pinned-tag-url>/bootstrap.sh | sh -s -- --global
+#   curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 #
-# The URL is pinned to a release tag; this script clones that same tag. `--ref`
-# (or METRONOME_REF) is an explicit opt-in to another ref. `--from <kit-dir>`
-# (or METRONOME_KIT_SRC) skips the network for tests/offline use.
+# `latest` is a moving alias tag pointing to the current release commit; the
+# release's bootstrap.sh pins DEFAULT_REF to that same release (matches VERSION)
+# and clones it. `--ref` (or METRONOME_REF) is an explicit opt-in to another
+# ref. `--from <kit-dir>` (or METRONOME_KIT_SRC) skips the network for
+# tests/offline use.
 set -eu
 
 DEFAULT_REF=v0.2.4
@@ -30,7 +32,7 @@ usage: bootstrap.sh [--global] [--ref <tag|main>] [--from <kit-dir>]
 
   (default)   install .metronome/ into the current git repository
   --global    install the user-level `metronome` tool (once per machine)
-  --ref       git ref to clone (default: the release tag pinned in this script)
+  --ref       git ref to clone (default: the release tag pinned in this script, matching VERSION)
   --from      use a local kit checkout instead of cloning (offline/tests)
 EOF
     exit 0

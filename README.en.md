@@ -49,7 +49,7 @@ Bash)**, and **Termux (Android)**:
 Global tool — once per machine (user-level, no sudo):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 ```
 
 Install into a project — from the root of the git repository (not a subdirectory):
@@ -59,7 +59,7 @@ metronome install . profile=full
 ```
 
 Without the global tool — from the project root:
-`curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- profile=full`
+`curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- profile=full`
 or from a kit checkout: `sh ~/metronome-kit/install.sh install . profile=full`.
 
 **Profiles:** `lite` — rules, hooks, and CLI; `standard` — plus task cards and

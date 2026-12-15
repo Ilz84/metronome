@@ -50,7 +50,7 @@ git-репозиторием: один владелец, N устройств, M
 Глобальный инструмент — один раз на машину (без sudo, user-level):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 ```
 
 Установка в проект — из корня git-репозитория (не из подкаталога):
@@ -60,7 +60,7 @@ metronome install . profile=full
 ```
 
 Без глобального инструмента — из корня проекта:
-`curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- profile=full`
+`curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- profile=full`
 или из kit-чекаута: `sh ~/metronome-kit/install.sh install . profile=full`.
 
 **Профили:** `lite` — правила, хуки и CLI; `standard` — плюс карточки задач и

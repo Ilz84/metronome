@@ -133,10 +133,11 @@ preserved; a repeat run reports `already uninstalled` and exits 0.
 ## 9. Global command (optional)
 
 Install the tool once per machine (user-level, no sudo), then use `metronome`
-from any directory. The network entry is `bootstrap.sh` pinned to a release tag:
+from any directory. The network entry is `bootstrap.sh` from the moving `latest`
+tag (always the latest release):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 ```
 
 In a project `metronome install` runs the same flow as `install.sh install .`;
@@ -170,10 +171,10 @@ git clone --depth 1 https://github.com/Ilz84/metronome.git ~/metronome-kit
 sh ~/metronome-kit/install.sh install "$(git rev-parse --show-toplevel)"
 ```
 
-The pinned one-liner is the shorter path once a release tag is published:
+The one-liner from the moving `latest` tag is the shorter path:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh
 ```
 
 On a second device: `git pull && sh .metronome/metronome init`. The optional

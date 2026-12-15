@@ -17,6 +17,9 @@ Metronome pulls no services and installs no dependencies into your project: it
 needs only `git` (and Python for `full`) and one remote repository you can push
 to. One project — one owner; multiple accounts are not supported.
 
+The `curl` examples below use the moving `latest` tag: it always points to the
+latest release commit.
+
 ### Linux
 
 **Global tool.** Install `git` and `curl` with your package manager (the example
@@ -24,7 +27,7 @@ below is for Debian/Ubuntu), then run:
 
 ```sh
 sudo apt install -y git curl
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 export PATH="$HOME/.local/bin:$PATH"
 metronome version
@@ -54,7 +57,7 @@ cmd): it provides `git`, `sh`, and `curl`. Run every command below in Git Bash.
 **Global tool.** Run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 export PATH="$HOME/.local/bin:$PATH"
 metronome version
@@ -92,7 +95,7 @@ and `lite` you can skip it.
 **Global tool.** Run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
+curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- --global
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 export PATH="$HOME/.local/bin:$PATH"
 metronome version
@@ -135,7 +138,7 @@ sh ~/metronome-kit/install.sh install . profile=full
 ```
 
 The online option without a kit checkout is to run this from the project root:
-`curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- profile=full`
+`curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/latest/bootstrap.sh | sh -s -- profile=full`
 (add `lang=ru` if needed).
 
 ## Removal
