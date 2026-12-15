@@ -151,14 +151,16 @@ tests/
 
 | ID | Ст. | rab | Что ловит / фиксирует |
 |---|---|---|---|
-| STA-1 | 0 | §13/Ф4 | `sh -n` install.sh, kit/hooks/*, kit/metronome — синтаксис sh |
-| STA-2 | 0 | §13/Ф4 | `uv run python -m py_compile kit/tools/claim.py` (и будущие .py в kit) |
+| STA-1 | 0 | §13/Ф4 | `sh -n` install.sh, bootstrap.sh, kit/hooks/*, kit/metronome — синтаксис sh |
+| STA-2 | 0 | §13/Ф4 | `python -m py_compile` всех `kit/**/*.py` (тест — `rglob`; CI — `find kit -name '*.py' -not -path '*/__pycache__/*'`) |
 | STA-3 | 0 | §13/Ф4 | `uv run ruff check .` — зеркало CI-шага |
 | STA-4 | 0 | §2, §3 | stdlib-only: AST-скан импортов `kit/**/*.py` ⊆ `sys.stdlib_module_names` — фиксирует «только git + sh + stdlib» |
 | STA-5 | 0 | §13/Ф4 | Ни одного `\r` в закоммиченных sh-файлах (git ls-files) — защита Windows-CI |
 | STA-6 | 0 | §2 | Контракт окружения: `.python-version` == 3.12; pyproject имеет dev-группу pytest+pytest-xdist+ruff; нет `requirements.txt` |
-| STA-7 | 0 | §13/Ф4 | shellcheck (пропуск с причиной, если бинарника нет; в CI ubuntu ставится) — чистый прогон или явный `.shellcheckrc`-список exclude |
-| STA-8 | 3 | §14, spec_i18n §4.1 | Кириллица-скан en-набора пуст: `[А-Яа-яЁё]` отсутствует в install.sh, AGENTS-BLOCK.md, kit/metronome, kit/hooks, kit/tools, kit/docs/en, kit/templates/en (портативный grep-вариант из spec_i18n) |
+| STA-7 | 0 | §13/Ф4 | shellcheck (пропуск с причиной, если бинарника нет; opt-in `METRONOME_SHELLCHECK=1`) — чистый прогон или явный `.shellcheckrc`-список exclude |
+| STA-8 | 3 | §14, spec_i18n §4.1 | Кириллица-скан en-набора пуст: `[А-Яа-яЁё]` отсутствует в install.sh, bootstrap.sh, AGENTS-BLOCK.md, kit/metronome, kit/hooks, kit/tools, kit/docs/en, kit/templates/en (портативный grep-вариант из spec_i18n) |
+| STA-9 | 0 | §7.5, §13/Ф3.6 | `release-check` достижим: в `.github/workflows/ci.yml` есть job `release-check` и `on.push.tags: ['v*']` — иначе тег-гейт мёртв |
+| STA-10 | 0 | §7.6, spec_simple_install, rab_reconcile | Бюджет router-блока: `AGENTS-BLOCK.md` и `AGENTS-BLOCK.ru.md` ≤ 15 строк (рост блока красит тест) |
 
 ### 6.2 Жизненный цикл установщика (`test_install_lifecycle.py`)
 
@@ -462,16 +464,15 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']            # release-check fires on tag pushes too
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Включённые стадии тестов. Расширяется PR-ом, закрывающим волну (works/spec_tests.md §4):
-#   Волна 1 -> "stage0 or stage1"; Волна 2 -> + "or stage2"; и т.д.
-# Финал (T6.2): селектор -m убирается вовсе.
-env:
-  STAGES: stage0
+# All test stages run in CI (T6.2 final): the `-m` selector is gone, so every
+# `stage*` marker is exercised. Stage 4 (verdict hook) stays green because its test
+# self-skips when the optional T4.2 hook is not installed.
 
 jobs:
   lint:
@@ -480,23 +481,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync
+      - run: uv sync --dev
       - name: ruff
         run: uv run ruff check .
       - name: py_compile
-        run: uv run python -m py_compile kit/tools/claim.py
+        run: |
+          files=$(find kit -name '*.py' -not -path '*/__pycache__/*' | sort)
+          test -n "$files"
+          uv run python -m py_compile $files
       - name: sh -n
         run: |
-          for f in install.sh kit/hooks/* kit/metronome; do
+          for f in install.sh bootstrap.sh kit/hooks/* kit/metronome; do
             [ -f "$f" ] || continue
             sh -n "$f"
           done
-      - name: shellcheck
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-          files="install.sh kit/hooks/pre-push kit/hooks/prepare-commit-msg"
-          [ -f kit/metronome ] && files="$files kit/metronome"
-          # shellcheck $files   # включить после наведения чистоты (STA-7)
+      # shellcheck is opt-in locally (METRONOME_SHELLCHECK=1); CI does not pretend to run it.
 
   test:
     strategy:
@@ -507,57 +506,61 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        shell: bash          # на windows = Git Bash: sh и git в PATH
+        shell: bash          # on windows = Git Bash: sh and git on PATH
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # tags are required by the REL-2 release-integrity test
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync
+      - run: uv sync --dev
       - name: pytest
-        run: uv run pytest -m "${STAGES}" -v
+        run: uv run pytest -v
 
-  # Dogfood на эфемерном чекауте; включается вместе со stage5 (T5.5).
+  # Dogfood on an ephemeral checkout (T5.5).
   dogfood:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: status green на dogfooded репо
-        if: contains(env.STAGES, 'stage5')
+      - name: status green on the dogfooded repo
         run: sh install.sh status
-      - name: update идемпотентен по user-owned
-        if: contains(env.STAGES, 'stage5')
+      - name: update is idempotent for user-owned files
         run: |
           sh install.sh update
           git diff --exit-code -- .metronome/PROJECT.md
-      - name: uninstall без остатков
-        if: contains(env.STAGES, 'stage5')
+      - name: uninstall leaves no installer traces
         run: |
           printf 'y\n' | sh install.sh uninstall
-          ! sh install.sh status | grep -q 'установлен: да'
+          ! sh install.sh status | grep -q 'installed: yes'
 
-  # Гейт релиза: тег <-> VERSION <-> CHANGELOG (детали - REL-1).
+  # Release gate: tag <-> VERSION <-> CHANGELOG (REL-1).
   release-check:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: тег соответствует VERSION
+      - name: tag matches VERSION
         run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
-      - name: CHANGELOG содержит секцию версии
+      - name: CHANGELOG has the version section
         run: grep -F "## ${GITHUB_REF_NAME#v}" CHANGELOG.md
 ```
 
 Замечания к workflow:
 
-- `env` недоступен в `jobs.<id>.if`, поэтому гейты stage5 — на уровне шагов
-  (`steps.if` контекст `env` поддерживает).
+- Все тестовые стадии идут в CI без селектора `-m` (T6.2 final); stage4
+  (verdict hook) остаётся зелёным, потому что его тест сам скипается без
+  опционального T4.2-хука.
+- `test` тянет теги (`fetch-depth: 0`): без них `REL-2` падает на обоих
+  раннерах. `release-check` запускается на push тега (`tags: ['v*']`), это
+  же стережёт STA-9.
+- `lint` компилирует все `kit/**/*.py` (как STA-2) и проверяет `sh -n`
+  (включая `bootstrap.sh`, как STA-1).
+- shellcheck — opt-in локально (`METRONOME_SHELLCHECK=1`); в CI притворного
+  шага нет.
 - Экшены пиннятся мажорной версией (`@v4`/`@v5`); при желании усилить — SHA.
-- `shellcheck` в lint закомментирован до наведения чистоты (STA-7): сначала прогон
-  локально, фикс предупреждений или явный `.shellcheckrc`, затем раскомментировать.
-  Стадия shellcheck не блокирует приёмку T6.1 (в плане помечен «опц.»).
-- Никаких сервисов: все remote — локальные пути; сеть нужна только самим раннерам
-  (checkout, uv sync).
+- Никаких сервисов: все remote — локальные пути; сеть нужна только самим
+  раннерам (checkout, uv sync).
 
 ### 8.2 Локальный прогон
 
@@ -606,8 +609,8 @@ uninstall+status. `git diff --exit-code -- .metronome/PROJECT.md` — это л�
 
 | Требование Ф4 | Где |
 |---|---|
-| shellcheck для install.sh/хуков | STA-7 + шаг lint (§8.1) |
-| ruff / py_compile для claim.py | STA-2, STA-3 + шаг lint |
+| shellcheck для install.sh/хуков | STA-7 (+ opt-in `METRONOME_SHELLCHECK=1`) |
+| ruff / py_compile для `kit/**/*.py` | STA-2, STA-3 + шаг lint |
 | sh -n для скриптов | STA-1 + шаг lint |
 | e2e: install→status→uninstall без остатков | LIF-1, LIF-2 |
 | e2e: update сохраняет user-owned | LIF-3 |

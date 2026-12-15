@@ -825,9 +825,11 @@ safe_dir() { # value label: refuse empty/relative / '/' / '.' / '..' / HOME
         */../*) printf 'metronome: refusing unsafe %s: %s (.. component)\n' "$2" "$1" >&2; next "check METRONOME_SHARE/METRONOME_BIN"; exit 1 ;;
     esac
     if [ -n "${HOME:-}" ]; then
-        h=$HOME
+        h=$(printf '%s' "$HOME" | sed 's|\\|/|g')
         while [ "${h%/}" != "$h" ] && [ "$h" != "/" ]; do h=${h%/}; done
-        if [ "$p" = "$h" ]; then
+        pn=$(printf '%s' "$ps" | tr 'A-Z' 'a-z' | sed 's|^\([a-z]\):|/\1|')
+        hn=$(printf '%s' "$h" | tr 'A-Z' 'a-z' | sed 's|^\([a-z]\):|/\1|')
+        if [ "$pn" = "$hn" ]; then
             printf 'metronome: refusing unsafe %s: %s (HOME)\n' "$2" "$1" >&2
             next "check METRONOME_SHARE/METRONOME_BIN"; exit 1
         fi
@@ -1440,13 +1442,21 @@ normalize_global_path() { # value label; sets _gp
         */../*) fail_next "refusing unsafe $_lbl: $_v (.. component)" "check METRONOME_SHARE/METRONOME_BIN" ;;
     esac
     if [ -n "${HOME:-}" ]; then
-        _h=$HOME
+        # Compare both forms cross-platform: Git Bash HOME is /c/Users/X while
+        # a Windows-style path is C:\Users\X or C:/Users/X (same location).
+        _h=$(printf '%s' "$HOME" | sed 's|\\|/|g')
         while [ "${_h%/}" != "$_h" ] && [ "$_h" != "/" ]; do _h=${_h%/}; done
-        if [ "$_p" = "$_h" ]; then
+        _pn=$(printf '%s' "$_ps" | tr 'A-Z' 'a-z' | sed 's|^\([a-z]\):|/\1|')
+        _hn=$(printf '%s' "$_h" | tr 'A-Z' 'a-z' | sed 's|^\([a-z]\):|/\1|')
+        if [ "$_pn" = "$_hn" ]; then
             fail_next "refusing unsafe $_lbl: $_v (HOME)" "check METRONOME_SHARE/METRONOME_BIN"
         fi
     fi
     _gp=$_p
+}
+
+global_path_present() { # path: true for a file/dir or a dangling symlink
+    [ -e "$1" ] || [ -L "$1" ]
 }
 
 resolve_global_paths() {
@@ -1463,7 +1473,7 @@ resolve_global_paths() {
 do_global_uninstall() {
     resolve_global_paths
     _disp="$_bin/metronome"
-    if [ ! -e "$_disp" ] && [ ! -e "$_share" ]; then
+    if ! global_path_present "$_disp" && ! global_path_present "$_share"; then
         say "metronome: already uninstalled"
         next "-"
         return 0
@@ -1477,15 +1487,15 @@ do_global_uninstall() {
         esac
     fi
     _removed=
-    if [ -e "$_disp" ]; then
+    if global_path_present "$_disp"; then
         rm -f "$_disp" 2>/dev/null || true
-        if [ ! -e "$_disp" ]; then _removed="$_disp"; fi
+        if ! global_path_present "$_disp"; then _removed="$_disp"; fi
     fi
-    if [ -e "$_share" ]; then
+    if global_path_present "$_share"; then
         rm -rf "$_share" 2>/dev/null || true
-        if [ ! -e "$_share" ]; then _removed="${_removed:+$_removed, }$_share"; fi
+        if ! global_path_present "$_share"; then _removed="${_removed:+$_removed, }$_share"; fi
     fi
-    if [ -e "$_disp" ] || [ -e "$_share" ]; then
+    if global_path_present "$_disp" || global_path_present "$_share"; then
         fail_next "could not remove the metronome tool completely" \
             "close processes using the tool, then retry: sh <kit-checkout>/install.sh --global --uninstall"
     fi

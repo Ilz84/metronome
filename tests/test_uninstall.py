@@ -254,6 +254,20 @@ def test_uni6_install_sh_global_uninstall_and_idempotent(run_sh, sandbox_env, ki
     assert "already uninstalled" in (again.stdout + again.stderr)
     _assert_single_next(again)
 
+    # A dangling dispatcher symlink is still a trace: remove it, do not claim
+    # "already uninstalled".
+    try:
+        os.symlink(str(home / "nowhere"), _dispatcher(home))
+    except (OSError, NotImplementedError):
+        return
+    dangling = run_sh(kit / "install.sh", ["--global", "--uninstall"], cwd=kit,
+                      env=genv(home), timeout=60)
+    assert dangling.returncode == 0, dangling.stdout + dangling.stderr
+    assert "tool removed" in (dangling.stdout + dangling.stderr)
+    assert not _dispatcher(home).exists()
+    assert not _dispatcher(home).is_symlink()
+    _assert_single_next(dangling)
+
 
 @pytest.mark.stage3
 def test_uni7_unsafe_env_paths_rejected(target_repo, install, run_cmd, run_sh,
@@ -284,10 +298,19 @@ def test_uni7_unsafe_env_paths_rejected(target_repo, install, run_cmd, run_sh,
     # the shell itself sees (that is what `METRONOME_SHARE=$HOME` passes).
     shell_home = run_cmd(["sh", "-c", 'printf "%s" "$HOME"'], cwd=repo).stdout.strip()
     assert shell_home, "could not read shell HOME"
+    extra_home_forms = []
+    if os.name == "nt" and len(shell_home) > 3 and shell_home[0] == "/" \
+            and shell_home[1].isalpha() and shell_home[2] == "/":
+        win_drive = f"{shell_home[1].upper()}:"
+        extra_home_forms = [
+            win_drive + shell_home[2:],
+            win_drive + "\\" + shell_home[3:].replace("/", "\\"),
+        ]
     for env_extra in (
         {"METRONOME_SHARE": "/"},
         {"METRONOME_SHARE": shell_home},
         {"METRONOME_SHARE": shell_home + "/"},
+        *({"METRONOME_SHARE": form} for form in extra_home_forms),
         {"METRONOME_BIN": "/"},
         {"METRONOME_SHARE": ""},
         {"METRONOME_SHARE": "relative/dir"},
@@ -301,6 +324,12 @@ def test_uni7_unsafe_env_paths_rejected(target_repo, install, run_cmd, run_sh,
         out = run_sh(kit / "install.sh", ["--global", "--uninstall", "--yes"],
                      cwd=kit, env=base, timeout=60)
         assert out.returncode == 1, (env_extra, out.returncode, out.stdout, out.stderr)
+        assert "refusing unsafe" in (out.stdout + out.stderr).lower(), out.stdout + out.stderr
+        _assert_single_next(out)
+    for form in extra_home_forms:
+        out = _dispatch(run_cmd, home, ["selfuninstall"], cwd=repo,
+                        env={"METRONOME_SHARE": form})
+        assert out.returncode == 1, (form, out.returncode, out.stdout, out.stderr)
         assert "refusing unsafe" in (out.stdout + out.stderr).lower(), out.stdout + out.stderr
         _assert_single_next(out)
     assert _dispatcher(home).is_file()

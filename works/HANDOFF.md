@@ -22,12 +22,12 @@
 Локальный указатель возобновления (deepwork, в `.gitignore`, не коммитится):
 `.slim/deepwork/metronome-main-upd/progress.md` — состояние проходов и следующий шаг.
 
-**Следующая задача:** queued-прохода нет — простой `uninstall` закрыт (сессия
-2026-12-15, `works/spec_uninstall.md` реализована). Дальше — A2A (отложена
-владельцем) или мелкие follow-up из §4. `simple-install` закрыт (проходы 1–2);
-тег `v0.2.4` поставлен на `89cb00b` и запушен (CI release-check — от тега).
-Termux-инструкция добавлена в `SETUP` §10 и README. Хед
-`.slim/deepwork/simple-install.md` (completed).
+**Следующая задача:** queued-прохода нет — простой `uninstall` закрыт, мелкие
+follow-up из §4 закрыты (сессия 2026-12-15, «полировка перед релизом»). Дальше —
+релиз по явному решению владельца (VERSION/CHANGELOG/тег) или A2A (отложена
+владельцем). `simple-install` закрыт (проходы 1–2); тег `v0.2.4` поставлен на
+`89cb00b` и запушен (CI release-check — от тега). Termux-инструкция добавлена в
+`SETUP` §10 и README. Хед `.slim/deepwork/simple-install.md` (completed).
 
 ## 1. Ценности (кратко)
 
@@ -47,6 +47,24 @@ Termux-инструкция добавлена в `SETUP` §10 и README. Хед
 - `tests/` + `.github/workflows/ci.yml` — гейты; `VERSION`, `CHANGELOG.md` — релиз.
 
 ## 3. Текущее состояние
+
+**Сессия 2026-12-15 — мелкая полировка перед релизом:**
+
+- `kit/tools/dashboard.py`: `--serve` отвечает `HEAD /` теми же заголовками без
+  тела, `POST`/прочие методы — 405 (`Allow: GET, HEAD`), `--port` без `--serve`
+  — usage error rc 2, ошибка bind — чистый `error:` + rc 1 без traceback.
+  `tests/test_dashboard.py`: DASH-4/5/6/6b усилены (точные next/HTML, открытый
+  stdin, таймаут чтения строк, 405/HEAD, занятый порт, sandbox env).
+- `install.sh` / диспетчер: `HOME`-гард сравнивает POSIX- и Windows-форму
+  пути; битый симлинк `$BIN/metronome` считается следом и удаляется. UNI-6/7
+  расширены (dangling symlink, cross-format HOME).
+- `works/spec_tests.md`: STA-2/8 обновлены, добавлены STA-9/STA-10, §8.1 CI
+  приведён к фактическому `.github/workflows/ci.yml`; CI компилирует все
+  `kit/**/*.py` и проверяет `sh -n` включая `bootstrap.sh`.
+- `agents/dashboard/tasks/s1.md`: `urllib` → `http.client`; `CHANGELOG.md`
+  (`## Unreleased`) и dogfood обновлены.
+- Доказательство: targeted `tests/test_dashboard.py tests/test_uninstall.py
+  tests/test_static.py` — 27 passed, 2 skipped; parity ok, ruff ok, syntax ok.
 
 **Сессия 2026-12-15 — простой uninstall (`works/spec_uninstall.md` реализована):**
 
@@ -463,11 +481,17 @@ Termux-инструкция добавлена в `SETUP` §10 и README. Хед
 1. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
    `works/spec_a2a.md` (не дизайн).
 2. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
-3. **Follow-up (мелочи, не приоритет):** матрица STA в `works/spec_tests.md`
-   не знает STA-9/STA-10 и цитирует старую CI-команду `py_compile`
-   (спека/CI/тест — три формулировки); CI `kit/tools/*.py` vs STA-2
-   `kit/**/*.py` (сегодня эквивалентно); P3-хвосты вердикта s1
-   (слабые ассерты DASH, неточность «urllib» в карточке s1, HEAD/POST → 501).
+
+**Закрыто в проходе «мелкая полировка перед релизом» (2026-12-15):**
+
+- ✅ **Follow-up из §4:** матрица STA в `works/spec_tests.md` синхронизирована
+  (STA-2/8, добавлены STA-9/STA-10, §8.1 = фактический CI); CI компилирует все
+  `kit/**/*.py` и проверяет `bootstrap.sh`; P3-хвосты s1 закрыты (сильные
+  DASH-ассерты, `http.client` в карточке, HEAD/POST, bind, `--port` без
+  `--serve`, stdin, таймаут). Попутно: HOME-гард cross-format, dangling symlink
+  в uninstall, комментарий board в `kit/metronome`.
+  Доказательство: `tests/test_dashboard.py`, `tests/test_uninstall.py`,
+  `tests/test_static.py`.
 
 **Закрыто в волне «release v0.2.3» (2026-12-13, волна r23):**
 
@@ -543,8 +567,12 @@ Termux-инструкция добавлена в `SETUP` §10 и README. Хед
   инструмент — `metronome selfuninstall` / `sh install.sh --global --uninstall`.
   Оба идемпотентны (повтор → `already uninstalled`, rc 0), non-TTY не
   спрашивают, опасные `METRONOME_SHARE`/`METRONOME_BIN` (пусто, относительные,
-  `..`, `/`, корень диска, `$HOME`) отвергаются до удаления; `PATH`-строка
-  профиля не переписывается (только печатается).
+  `..`, `/`, корень диска, `$HOME` в POSIX- и Windows-форме) отвергаются до
+  удаления; висячий симлинк диспетчера считается следом; `PATH`-строка профиля
+  не переписывается (только печатается).
+- `dashboard --serve`: `GET /` рендерит свежую страницу, `HEAD /` — заголовки
+  без тела, неподдерживаемые методы — 405, прочие пути — 404; `--port` без
+  `--serve` — usage error rc 2; bind-ошибка — `error:` + rc 1 без traceback.
 - Shellcheck — opt-in; в CI нет притворного шага.
 - `release-check` теперь запускается на push тега (`tags: ['v*']`); джоб `test`
   тянет теги (`fetch-depth: 0`) — от этого зависит `REL-2`.
@@ -596,7 +624,7 @@ uv sync --dev                 # либо просто `uv run …` создас�
 .venv/Scripts/python.exe tests/parity.py --root .   # (на POSIX: .venv/bin/python)
 # синтаксис
 sh -n install.sh && dash -n install.sh && sh -n bootstrap.sh && dash -n bootstrap.sh && sh -n kit/metronome
-.venv/Scripts/python.exe -m py_compile kit/tools/claim.py   # (на POSIX: python3)
+find kit -name '*.py' -not -path '*/__pycache__/*' | sort | xargs .venv/Scripts/python.exe -m py_compile   # (на POSIX: python3)
 # dogfood
 .metronome/metronome doctor
 .metronome/metronome status
@@ -624,6 +652,17 @@ REL-2/DOG (`-n0`) — 4 passed. GitHub Actions: push `main` на `89cb00b` — s
 `test_dogfood` — 16 passed, 1 skipped (shellcheck); dogfood `sh install.sh
 update .` → `.metronome/docs/ru/SETUP.md` §10 на месте. Продуктовый код не
 менялся; `works/spec_uninstall.md` — queued, не реализован.
+
+**Последняя проверка (2026-12-15, мелкая полировка перед релизом):** полный
+`pytest` (default `-n auto`, кэп 4) — 142 passed, 3 skipped (424.68 с; скипы:
+opt-in T4.2, shellcheck и POSIX-only pty TTY-тест). Targeted
+`tests/test_dashboard.py tests/test_uninstall.py tests/test_static.py` —
+27 passed, 2 skipped; `tests/test_release_integrity.py
+tests/test_docs_integrity.py tests/test_dogfood.py` — 7 passed.
+`tests/parity.py --root .` — ok; `sh -n`/`dash -n` для `install.sh`,
+`bootstrap.sh`, `kit/metronome` — rc 0; `ruff check .` — ok; dogfood
+`sh install.sh update .` синхронизирован; `doctor` — READY (warn registry: no
+python interpreter — известный фактор окружения); `git diff --check` — rc 0.
 
 **Последняя проверка (2026-12-15, простой uninstall):** полный `pytest`
 (default `-n auto`, кэп 4) — 142 passed, 3 skipped (481.86 с; скипы: opt-in

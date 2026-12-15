@@ -734,7 +734,7 @@ cmd_status() {
     exit 0
 }
 
-# --- board (§6.13) ----------------------------------------------------------
+# --- board (spec_cli §3.4, §5.2) --------------------------------------------
 claim_owner_for() { # task-id -> mine | <owner> | empty (from the cached claims)
     _o=$(printf '%s\n' "$st_claims_mine" | awk -F'|' -v t="$1" 'NF && $1 == t { print "mine"; exit }')
     if [ -z "$_o" ]; then

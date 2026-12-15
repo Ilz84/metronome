@@ -22,7 +22,7 @@ Input precedence: --json-file > stdin (if non-empty) > auto CLI invocation.
 An explicit --metronome skips stdin entirely. Empty stdin (cron/hooks/CI often
 leaves it at /dev/null) falls back to the CLI instead of failing.
 Exit codes: 0 - ok; 1 - error (CLI failed, bad JSON, unwritable output);
-2 - usage error (--serve together with --out).
+2 - usage error.
 
 Output contract (mirrors `board --json`): at rc 0 stdout is pure HTML when no
 `--out` is given, so `dashboard.py > dashboard.html` produces a valid file -
@@ -33,11 +33,14 @@ rationale as spec_cli §3.4). With `--out`, stdout is human-readable
 Serve mode (`--serve`): a stdlib http.server bound to 127.0.0.1 only
 (loopback, never exposed), `--port` defaults to 8765 (0 picks a free port).
 Every request re-reads the snapshot source (--json-file or the CLI), so the
-page is always fresh; stdin is never read in this mode. Other paths answer
-404; a failed snapshot source answers 500 with the exact plain-text reason
-(the same `error: ...` text the one-shot path prints) and no traceback.
-stdout at startup: `SERVING <url>` + a final `next:` line.
+page is always fresh; stdin is never read in this mode. GET / renders the page,
+HEAD / returns the same headers without a body, other paths and other methods
+answer 404 / 405; a failed snapshot source answers 500 with the exact
+plain-text reason (the same `error: ...` text the one-shot path prints) and no
+traceback. stdout at startup: `SERVING <url>` + a final `next:` line.
 Ctrl-C exits cleanly.
+Exit codes: 0 - ok; 1 - error (CLI failed, bad JSON, unwritable output, bind
+failed); 2 - usage error (--serve together with --out, --port without --serve).
 """
 
 from __future__ import annotations
@@ -110,14 +113,19 @@ def _parse_args(argv):
                         help="write HTML to PATH instead of stdout")
     parser.add_argument("--serve", action="store_true",
                         help="serve the dashboard on http://127.0.0.1:<port> (fresh render per request)")
-    parser.add_argument("--port", type=int, metavar="PORT", default=8765,
+    parser.add_argument("--port", type=int, metavar="PORT", default=None,
                         help="TCP port for --serve (default: 8765; 0 picks a free port)")
     args = parser.parse_args(argv)
     if args.serve and args.out:
         parser.error("--serve and --out are mutually exclusive")
-    port_error = _port_error(args.port)
-    if port_error:
-        parser.error(port_error)
+    if args.port is not None and not args.serve:
+        parser.error("--port requires --serve")
+    if args.serve:
+        if args.port is None:
+            args.port = 8765
+        port_error = _port_error(args.port)
+        if port_error:
+            parser.error(port_error)
     return args
 
 
@@ -299,7 +307,11 @@ def main(argv=None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
 
     if args.serve:
-        return _serve(args)
+        try:
+            return _serve(args)
+        except SourceError:
+            # fail() already printed `error: ...` (e.g. bind failure).
+            return RC_ERROR
 
     try:
         snapshot = _snapshot(args, allow_stdin=True)
@@ -349,24 +361,39 @@ def _make_source(args):
 def _make_handler(source):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            self._handle(head=False)
+
+        def do_HEAD(self):
+            self._handle(head=True)
+
+        def _handle(self, head):
             if self.path != "/":
                 self._reply(404, "text/plain; charset=utf-8",
-                            "not found: only / is served\n")
+                            "not found: only / is served\n", head=head)
                 return
             snapshot, reason = source()
             if snapshot is None:
                 self._reply(500, "text/plain; charset=utf-8",
-                            f"dashboard source failed: {reason}\n")
+                            f"dashboard source failed: {reason}\n", head=head)
                 return
-            self._reply(200, "text/html; charset=utf-8", render(snapshot))
+            self._reply(200, "text/html; charset=utf-8", render(snapshot), head=head)
 
-        def _reply(self, code, ctype, body):
+        def _method_not_allowed(self):
+            self._reply(405, "text/plain; charset=utf-8",
+                        "method not allowed: use GET or HEAD\n")
+
+        do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _method_not_allowed
+
+        def _reply(self, code, ctype, body, head=False):
             data = body.encode("utf-8")
             self.send_response(code)
+            if code == 405:
+                self.send_header("Allow", "GET, HEAD")
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            self.wfile.write(data)
+            if not head:
+                self.wfile.write(data)
 
         def log_message(self, fmt, *log_args):  # keep stdout to the contract
             pass

@@ -24,10 +24,13 @@ jobs:
       - name: ruff
         run: uv run ruff check .
       - name: py_compile
-        run: uv run python -m py_compile kit/tools/*.py
+        run: |
+          files=$(find kit -name '*.py' -not -path '*/__pycache__/*' | sort)
+          test -n "$files"
+          uv run python -m py_compile $files
       - name: sh -n
         run: |
-          for f in install.sh kit/hooks/* kit/metronome; do
+          for f in install.sh bootstrap.sh kit/hooks/* kit/metronome; do
             [ -f "$f" ] || continue
             sh -n "$f"
           done
