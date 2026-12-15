@@ -48,6 +48,20 @@ follow-up из §4 закрыты (сессия 2026-12-15, «полировка
 
 ## 3. Текущее состояние
 
+**Сессия 2026-12-15 — руководство для новичка + README:**
+
+- `kit/docs/{ru,en}/GUIDE.md` — пошаговые инструкции: установка глобально и в
+  проект, удаление глобально и из проекта, правильная работа, обновление и
+  диагностика для Linux, Windows 11 (Git Bash) и Termux (Android).
+  `install.sh` копирует GUIDE в `.metronome/docs/<lang>/`; `CORE.md` ссылается
+  на него.
+- `README.md` / `README.en.md` переписаны: художественное вступление
+  «Представьте, что…» (оркестр/дирижёр/метроном), боли и границы, ссылки на
+  GUIDE по разделам и системам, лаконичные UX-примеры (старт, один такт,
+  удаление), в конце — «Осторожно: ловушки».
+- Доказательство: parity ok, `test_docs_integrity` + `test_profiles_lang` +
+  `test_static` — 29 passed, 1 skipped; dogfood синхронизирован.
+
 **Сессия 2026-12-15 — мелкая полировка перед релизом:**
 
 - `kit/tools/dashboard.py`: `--serve` отвечает `HEAD /` теми же заголовками без
@@ -652,6 +666,16 @@ REL-2/DOG (`-n0`) — 4 passed. GitHub Actions: push `main` на `89cb00b` — s
 `test_dogfood` — 16 passed, 1 skipped (shellcheck); dogfood `sh install.sh
 update .` → `.metronome/docs/ru/SETUP.md` §10 на месте. Продуктовый код не
 менялся; `works/spec_uninstall.md` — queued, не реализован.
+
+**Последняя проверка (2026-12-15, GUIDE для новичка + README):** полный
+`pytest` (default `-n auto`, кэп 4) — 142 passed, 3 skipped (412.75 с; скипы:
+opt-in T4.2, shellcheck и POSIX-only pty TTY-тест). Targeted
+`tests/test_docs_integrity.py tests/test_profiles_lang.py tests/test_static.py`
+— 29 passed, 1 skipped; `tests/parity.py --root .` — ok (включая новые
+`kit/docs/{en,ru}/GUIDE.md`); `sh -n`/`dash -n` для `install.sh`,
+`bootstrap.sh`, `kit/metronome` — rc 0; `ruff check .` — ok; dogfood
+`sh install.sh update .` → `.metronome/docs/ru/GUIDE.md` и `CORE.md`
+синхронизированы; `doctor` — READY.
 
 **Последняя проверка (2026-12-15, мелкая полировка перед релизом):** полный
 `pytest` (default `-n auto`, кэп 4) — 142 passed, 3 skipped (424.68 с; скипы:

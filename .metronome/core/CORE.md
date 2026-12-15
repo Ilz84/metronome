@@ -72,6 +72,7 @@
 - `.metronome/PROJECT.md` — специфика проекта, команды, врата, горячие файлы.
 - `.metronome/core/CORE.md` — этот файл (правила ядра).
 - `.metronome/docs/<lang>/SETUP.md` — настройка устройства/проекта (все профили).
+- `.metronome/docs/<lang>/GUIDE.md` — пошаговое руководство: установка, удаление, ежедневная работа (все профили).
 - `.metronome/docs/<lang>/{METHODOLOGY,ROLES}.md` — процесс (`standard`/`full`).
 - `.metronome/docs/<lang>/COORDINATION.md` — реестр и сериализация merge (`full`).
 - `.metronome/core/templates/{task-card,verdict}.md` — шаблоны процесса (`standard`/`full`).

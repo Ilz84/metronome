@@ -72,6 +72,7 @@ until the next merge. Do not hardcode numbers. If gates fail, fix them in the sa
 - `.metronome/PROJECT.md` - project specifics, commands, gates, hot files.
 - `.metronome/core/CORE.md` - this file (core rules).
 - `.metronome/docs/<lang>/SETUP.md` - device/project setup (all profiles).
+- `.metronome/docs/<lang>/GUIDE.md` - step-by-step guide: installation, removal, day-to-day use (all profiles).
 - `.metronome/docs/<lang>/{METHODOLOGY,ROLES}.md` - process docs (`standard`/`full`).
 - `.metronome/docs/<lang>/COORDINATION.md` - registry and merge serialization (`full`).
 - `.metronome/core/templates/{task-card,verdict}.md` - process templates (`standard`/`full`).

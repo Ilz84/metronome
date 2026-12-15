@@ -473,6 +473,7 @@ build_stage() {
     fi
 
     cp "$KIT_SRC/docs/$lang/SETUP.md" "$_stage_abs/docs/$lang/SETUP.md"
+    cp "$KIT_SRC/docs/$lang/GUIDE.md" "$_stage_abs/docs/$lang/GUIDE.md"
     case "$profile" in
         standard|full)
             cp "$KIT_SRC/docs/$lang/METHODOLOGY.md" "$_stage_abs/docs/$lang/METHODOLOGY.md"

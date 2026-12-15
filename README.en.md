@@ -1,254 +1,137 @@
 # metronome
 
-**A discipline framework for parallel AI-agent work** on a single git
-repository: one owner, N devices, M agents.
+**A discipline framework for parallel AI-agent work on a single git repository:
+one owner, N devices, M agents.**
 
 [Русский](README.md) · **English**
 
-metronome installs into any git project **with a single command**. It gives
-agents a shared source of rules (`AGENTS.md`), a way to slice work into
-conflict-free tasks, an independent acceptance ritual, and coordination between
-devices. Below are short sections; expand the one you need right now.
+## Imagine that…
 
-<details>
-<summary><b>1. Why this, and for whom</b></summary>
+Imagine conducting an orchestra where the musicians are AI agents and the score
+is your git repository. One agent is already playing its part, another enters off
+the beat, a third forgot what the sheet music says, and two of them reach for the
+same bar at once. Without a metronome everyone plays at their own tempo: rules
+drift between devices, tasks get duplicated, edits collide, and something nobody
+reviewed lands on the main branch.
 
-**Why.** So that several AI sessions (and you) work on one repository
-predictably: the same rules on every device, tasks with non-overlapping write
-zones, acceptance by a different role — and no "two agents took the same thing."
+**metronome** is the metronome for that work. It does not compose the music for
+you and does not play the part instead of your agents. It keeps the beat: it
+slices work into tasks with non-overlapping zones, gives everyone one source of
+rules, cues the entrance, requires review by a different role, and pins the
+verdict to a specific commit. One owner, N devices, M agents — everyone hears the
+same downbeat.
 
-**For whom.**
+**What it handles best:** several parallel AI sessions and devices over one
+personal repository; forgetfulness and rule drift; races where "two agents took
+the same task"; edit conflicts; rubber-stamp acceptance and merging unreviewed
+code; losing progress when a task moves between devices or agents.
 
-- **One person** — the repository owner and sole judge of acceptance.
-- **N devices** — your machines (desktop, laptop, server); any number of clones
-  of one remote with shared history.
-- **M agents** — parallel AI sessions; each has its own `dev-id` and role.
+**Boundaries.** This is discipline for trusted agents of one owner, not an
+enforcement system or an access manager: multiple accounts and team-level
+permissions are out of scope (use ordinary PR review, branch protection, and CI
+on the hosting side for that). Metronome makes the right behavior convenient and
+deviation visible.
 
-**Boundaries.** Metronome targets **one** VCS account. Splitting rights between
-people and multiple accounts is out of scope: for teamwork there are ordinary
-PR review and branch protection on the hosting side.
+## Instructions
 
-</details>
+A detailed step-by-step guide for a newcomer on **Linux**, **Windows 11 (Git
+Bash)**, and **Termux (Android)**:
 
-<details>
-<summary><b>2. Capabilities</b></summary>
+- **[GUIDE.md — installation, removal, and working correctly](kit/docs/en/GUIDE.md)**
+  - [Installation: globally and into a project](kit/docs/en/GUIDE.md#installation)
+  - [Removal: globally and from a project](kit/docs/en/GUIDE.md#removal)
+  - [How to work correctly](kit/docs/en/GUIDE.md#how-to-work-correctly)
+  - Systems: [Linux](kit/docs/en/GUIDE.md#linux), [Windows 11](kit/docs/en/GUIDE.md#windows-11), [Termux (Android)](kit/docs/en/GUIDE.md#termux-android)
+- [SETUP.md — device and project setup](kit/docs/en/SETUP.md)
 
-- **One source of rules.** A managed block in `AGENTS.md` — read by different
-  agents (Codex, Claude Code, Gemini CLI, Cursor, Aider).
-- **Waves and task cards.** Work is sliced into independent write zones; a card
-  defines the zone, gates, and dependencies — parallel tasks do not conflict.
-- **Roles.** Orchestrator, Implementer, Reviewer, Researcher, Designer; review
-  is done by a **different** role, not the author.
-- **Verdicts.** Acceptance by gates bound to the SHA of the verified commit —
-  "what was verified is what got merged."
-- **Atomic task take** (profile `full`). A registry on plain `git push`
-  (compare-and-swap): a task is taken by exactly one agent, with no broker and
-  no `gh`.
-- **Board `metronome board`.** A one-command view of the wave: tasks, verdicts,
-  claims; `--json` — a machine-readable slice for scripts.
-- **Hook guardrails.** `pre-push` protects branches from force-push and
-  deletion; `prepare-commit-msg` stamps device attribution into the commit.
-- **Profiles `lite` / `standard` / `full`.** From lightweight rules to the full
-  registry of atomic task take — pick the profile in the installation section.
-- **No dependencies.** Installed and removed by a single script on `git`; on
-  Windows commands run in the **Git Bash** shell — it installs nothing into your
-  project.
+## Quick start
 
-</details>
-
-<details>
-<summary><b>3. Installation — three steps</b></summary>
-
-Metronome **installs nothing** and pulls no dependencies — it only copies its own
-files into the project. All it needs is **git**. On Windows commands run in the
-**Git Bash** shell: it is part of the **Git for Windows** package (which also
-provides `sh`), so there is nothing to install separately.
-
-**Step 1. Download the kit.**
-
-```sh
-git clone --depth 1 https://github.com/Ilz84/metronome.git /tmp/metronome
-```
-
-*Optional:* the global command is installed once per machine (user-level, no
-sudo); afterwards `metronome install` is enough inside a project:
+Global tool — once per machine (user-level, no sudo):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- --global
 ```
 
-**Step 2. Install into your project.**
+Install into a project — from the root of the git repository (not a subdirectory):
 
 ```sh
-cd /path/to/your/project
-sh /tmp/metronome/install.sh install . profile=full lang=ru
+metronome install . profile=full
 ```
 
-`profile=` chooses how much machinery to install; `lang=` — the document set.
-`.` — the project directory (any other path works).
+Without the global tool — from the project root:
+`curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh | sh -s -- profile=full`
+or from a kit checkout: `sh ~/metronome-kit/install.sh install . profile=full`.
 
-**Termux (Android):** keep the project under the Termux home (`~`), not on
-`/sdcard`; install `pkg install -y git curl`. Details —
-`kit/docs/en/SETUP.md` §10.
+**Profiles:** `lite` — rules, hooks, and CLI; `standard` — plus task cards and
+verdicts; `full` — plus the `claims` registry for atomic task take (needs
+Python). The document language is set by `lang=en` or `lang=ru`.
 
-| Profile | What it includes | Available commands |
-|---|---|---|
-| `lite` | rules in `AGENTS.md`, hooks, CLI | `start`, `doctor`, `status`, `board`, `lang`, `upgrade` |
-| `standard` *(default)* | + task cards, verdicts, METHODOLOGY/ROLES | lite + `task new`, `verdict new`, `merge` |
-| `full` | + `claims` registry (atomic take), COORDINATION, dev-ids.txt | standard + `task take`/`heartbeat`/`release`/`list` |
+**Windows 11:** commands run in **Git Bash** from Git for Windows.
+**Termux (Android):** keep the project under `~`, not on `/sdcard`; install
+`pkg install -y git curl` (and `python` for `full`).
 
-`full` requires Python (`python3` or `python`) for the registry. You can switch
-profiles later — `sh install.sh update . profile=full`; your files and history
-stay. The `install` command also creates the device identity and fills
-`PROJECT.md`; `--no-init` skips that, `--id=`/`--email=` set values explicitly.
+## One beat of work
 
-**Step 3. Commit and push.**
-
-The installer has already created the device identity (`config/device`), filled
-`.metronome/PROJECT.md`, run `doctor`, and printed (or run after `y` on a
-terminal) these commands:
+A short example for `full`; in `standard` the take and release steps are replaced
+by card and zone discipline, and in `lite` rules, hooks, and the overview remain:
 
 ```sh
-git add .metronome AGENTS.md
-git commit -m "chore: install metronome"
-git push origin main
-```
-
-`config/device` and `state/` are already in `.metronome/.gitignore` — they are not
-committed. On other devices, after the push: `git pull && .metronome/metronome init`
-— `init` creates the local identity and brings the clone to `READY`.
-
-Done. From now on a session begins with `.metronome/metronome start`.
-
-> The installer touches exactly two things in a project: the `.metronome/`
-> directory and the managed block in `AGENTS.md`. Hooks are enabled only if
-> `core.hooksPath` is free — otherwise the installer warns and does not touch
-> existing hooks.
-
-</details>
-
-<details>
-<summary><b>4. A simple example: one edit from task to merge</b></summary>
-
-Scenario: one edit in `src/`, the `full` profile (registry), one agent `pc-01`.
-The commands and key output are shown.
-
-```sh
-# Session start: state and a hint for the next step
-.metronome/metronome start                       # READY + next: ...
-
-# 1. The Orchestrator creates a task card and puts it into main
+.metronome/metronome start                         # READY + next step in next:
 .metronome/metronome task new t1 --wave w1 --zone src/
-git add agents/ && git commit -m "card(t1)" && git push origin main
-
-# 2. The Implementer atomically takes the task (a task is taken by exactly one)
-.metronome/metronome task take t1
-#   CLAIMED t1 by pc-01
-#   next: git checkout -B agent/pc-01/t1 origin/main
-git checkout -B agent/pc-01/t1 origin/main
-
-# 3. Works in its zone and keeps a checkpoint
-#   ...edits src/...
-git add -A && git commit -m "feat(t1): ..." && git push -u origin agent/pc-01/t1
-.metronome/metronome task heartbeat t1 --progress "gates green"
-
-# 4. A different role writes the verdict (not the author)
-.metronome/metronome verdict new t1 --role Reviewer   # agents/<wave>/verdicts/<task-id>.md
-#   fill in the gates table and the decision line: **APPROVE**; commit to the task branch
-
-# 5. Merge and finish
+# commit the card to main
+.metronome/metronome task take t1                  # CLAIMED / HELD_BY_OTHER
+# task branch, edits only in your zone, gates, push, heartbeat
+.metronome/metronome verdict new t1 --role Reviewer # APPROVE — a different role
 .metronome/metronome merge t1 --branch agent/pc-01/t1
-#   MERGED t1 -> main (squash @...)
 .metronome/metronome task release t1
-git push origin --delete agent/pc-01/t1 && git branch -D agent/pc-01/t1
-
-# At any time — a view of the wave
 .metronome/metronome board
 ```
 
-> The example is for the `full` profile (with the registry). `standard` has no
-> registry: instead of `task take` / `heartbeat` / `release`, coordination is
-> cards and non-overlapping write zones. `lite` has no cards either — only
-> rules, hooks and the wave view.
+Every command ends with a `next:` line — the ready next action. A different role
+writes the verdict with the SHA of the verified commit; `merge` merges only after
+`**APPROVE**` and stops if code changed after verification.
 
-</details>
-
-<details>
-<summary><b>5. Commands (cheat sheet)</b></summary>
-
-Installer:
+## Removal
 
 ```sh
-sh install.sh install   [target] [profile=lite|standard|full] [lang=en|ru] [--commit|--push] [--no-init] [--dry-run]
-sh install.sh update    [target] [profile=...] [lang=...] [--dry-run]
-sh install.sh status    [target]
-sh install.sh uninstall [target]
+metronome uninstall --yes          # project artifact; agents/ and your files stay
+metronome selfuninstall --yes     # global tool; project installs are self-contained
 ```
 
-CLI — `.metronome/metronome`:
+Both commands are idempotent (`already uninstalled`, code `0`). Without the global
+tool: `sh ~/metronome-kit/install.sh uninstall . --yes` and
+`sh ~/metronome-kit/install.sh --global --uninstall --yes`.
 
-| Command | What it does |
-|---|---|
-| `start` | enter a session: state and the next step |
-| `doctor` | readiness diagnostics (gates) |
-| `init` | set up this device: `config/device`, `PROJECT.md`, `doctor` |
-| `status` | installation snapshot (offline) |
-| `board [--json]` | view of the wave: tasks, verdicts, claims |
-| `task new <id> --wave <w> --zone <paths>` | task card (`standard`+) |
-| `task take <id>` | atomically take a task (`full`) |
-| `task heartbeat <id>` | renew the claim and checkpoint (`full`) |
-| `task release <id>` | release a task (`full`) |
-| `task list` | active claims (`full`) |
-| `verdict new <id>` | verdict card (`standard`+) |
-| `merge <id>` | serialized squash-merge (`standard`+) |
-| `lang [<l>]` | show or change the document language |
-| `upgrade [<kit-dir>]` | update the installation from the kit |
+## Beware: common traps
 
-Every command prints `next:` as its final line — the ready next action.
-
-</details>
-
-<details>
-<summary><b>6. Update and removal</b></summary>
-
-```sh
-sh /tmp/metronome/install.sh update .      # update the core (does not touch your files)
-sh /tmp/metronome/install.sh uninstall .   # remove the kit
-metronome uninstall                        # the same with the global command
-metronome selfuninstall                    # remove the global command itself
-```
-
-`update` overwrites only the core; `PROJECT.md`, `config/` and `state/` are left
-untouched. `uninstall` reverts what the installer itself did (the block in
-`AGENTS.md`, the directory, `core.hooksPath`), and prints a leftover check.
-History and the `claims` branch on the remote are not rewritten — it reports
-that too. `metronome uninstall` works from anywhere in the project and is
-idempotent (a repeat run prints `already uninstalled`, exit code 0);
-`agents/` and your files are preserved. `metronome selfuninstall` removes only
-the dispatcher and cache — project installs are self-contained; the offline
-equivalent is `sh install.sh --global --uninstall`.
-
-</details>
-
-<details>
-<summary><b>7. Honestly: mechanism and discipline</b></summary>
-
-Metronome makes the right behavior convenient and deviation visible, but it
-barely enforces anything. The threat model is **trusted, disciplined agents of
-one owner**; we defend against forgetfulness and races, not against malice.
-
-- The only distributed **mechanical** guarantee is atomic task take
-  (`git push` compare-and-swap in the `claims` branch, profile `full`).
-- Hooks (`pre-push`, `prepare-commit-msg`) are **guardrails** on the device:
-  they can be bypassed with `--no-verify`. Hard branch protection lives on the
-  hosting side.
-- The verdict is **advisory**; "the main branch is always green" is a **soft**
-  invariant: it is upheld by the merge ritual and, optionally, by repository
-  rules.
-
-More detail — in `DESIGN.md`.
-
-</details>
+- **Do not start a session in the middle.** Run `doctor` and `start` first;
+  `NOT_READY` means "fix it first", and `next:` is the next step, not a suggestion.
+- **Do not work without a card and a zone.** One task — one card; one zone — one
+  writer. Do not overlap another zone and do not edit hot files without the
+  Orchestrator role.
+- **Do not take a busy task.** `HELD_BY_OTHER` — pick another; `CONTENDED` — retry
+  later. Do not rewrite the `claims` branch manually and do not bypass the
+  registry.
+- **Do not hold a lease on your word.** In `full`, send `heartbeat` and push the
+  branch on time, otherwise the lease expires and the task is taken over.
+- **Do not accept your own work.** The verdict is written by a different role; do
+  not merge with red gates and do not change code after the verified SHA — `merge`
+  will stop.
+- **Do not bypass guardrails.** `--no-verify`, force-push, and deleting protected
+  branches break history; hooks are device guardrails, hard protection lives on
+  the hosting side.
+- **Do not commit personal files.** `.metronome/config/device` and
+  `.metronome/state/` are local; do not copy `config/device` from another device
+  and never commit secrets.
+- **Do not install into a subdirectory and do not use `/sdcard` on Termux.**
+  Install at the git repository root; `/sdcard` loses executable bits needed by
+  hooks.
+- **Do not treat metronome as a nanny.** It does not enforce, does not split
+  multiple accounts, and does not replace tests, CI, or hosting rules; it is a
+  methodology for trusted, disciplined agents.
+- **Do not delete manually with `rm -rf`.** Use `metronome uninstall` or
+  `metronome selfuninstall`: they preserve user files, `agents/`, and history,
+  print leftovers, and refuse dangerous paths.
 
 ---
 
