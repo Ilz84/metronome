@@ -123,10 +123,12 @@ Expected: `result: READY` with all checks `[ok]`; before setup the command print
 the `Auto-filled by metronome init` block and refine the purpose, gates and hot
 files - the core refers to this file.
 
-Removal is `sh install.sh uninstall [target]`; on a terminal it asks for
-confirmation, `--yes`/`-y` skips the prompt, and non-interactive use (scripts/CI)
-proceeds without prompting. The metronome-owned zone is removed while user files
-(`PROJECT.md`, `config/`, `state/`) are preserved.
+Removal is `metronome uninstall [target] [--yes]` with the global tool (or
+`sh install.sh uninstall [target] [--yes]` from a kit checkout). On a terminal
+it asks for confirmation, `--yes`/`-y` skips the prompt, and non-interactive
+use (scripts/CI) proceeds without prompting. The metronome-owned zone is
+removed while user files (`PROJECT.md`, `config/`, `state/`) and `agents/` are
+preserved; a repeat run reports `already uninstalled` and exits 0.
 
 ## 9. Global command (optional)
 
@@ -140,8 +142,11 @@ curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh
 In a project `metronome install` runs the same flow as `install.sh install .`;
 inside an installed project `metronome` forwards to `.metronome/metronome`;
 `metronome selfupdate` refreshes the tool cache; `metronome version` shows the
-tool and project versions (and drift). Overrides: `METRONOME_SHARE`,
-`METRONOME_BIN`, `METRONOME_URL`.
+tool and project versions (and drift). `metronome selfuninstall` removes the
+tool (dispatcher and cache; project installs are self-contained);
+`sh install.sh --global --uninstall` is the offline equivalent. Remove the
+`~/.local/bin` line from your shell profile if you added it. Overrides:
+`METRONOME_SHARE`, `METRONOME_BIN`, `METRONOME_URL`.
 
 ## 10. Termux (Android)
 

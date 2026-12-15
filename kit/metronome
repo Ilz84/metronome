@@ -1553,6 +1553,76 @@ cmd_upgrade() {
     exit 1
 }
 
+# --- uninstall / selfuninstall (spec_uninstall) ------------------------------
+# One implementation stays in install.sh: do_uninstall (project) and
+# --global --uninstall (tool). The CLI only locates a kit installer (explicit
+# checkout or the user-level cache) and delegates; exec avoids deleting the
+# running CLI file on Windows.
+find_kit_installer() {
+    _kd=${METRONOME_KIT_DIR:-}
+    if [ -n "$_kd" ] && [ -f "$_kd/install.sh" ]; then
+        printf '%s' "$_kd/install.sh"
+        return 0
+    fi
+    _sh=${METRONOME_SHARE-${HOME:-}/.local/share/metronome}
+    _cu=$(cat "$_sh/current" 2>/dev/null || true)
+    case "$_cu" in
+        [0-9]*.[0-9]*.[0-9]*) ;;
+        *) return 1 ;;
+    esac
+    _kp="$_sh/kit/$_cu/install.sh"
+    [ -f "$_kp" ] || return 1
+    printf '%s' "$_kp"
+}
+
+cmd_uninstall() {
+    _t=; _y=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -y|--yes) _y=1 ;;
+            profile=*|lang=*) usage_error "uninstall: unexpected argument: $1" ;;
+            -*) usage_error "uninstall: unknown option: $1" ;;
+            *) [ -z "$_t" ] || usage_error "uninstall: at most one target"
+               _t=$1 ;;
+        esac
+        shift
+    done
+    if [ -z "$_t" ]; then
+        _t=$(git rev-parse --show-toplevel 2>/dev/null || true)
+        [ -n "$_t" ] || { not_ready "not inside a git repository (pass a target)"; next "metronome uninstall <target>"; exit 4; }
+    fi
+    [ -d "$_t" ] || usage_error "uninstall: directory not found: $_t"
+    _kit=$(find_kit_installer) || {
+        not_ready "metronome installer not found (kit checkout or user-level tool)"
+        next "sh <kit-checkout>/install.sh uninstall $_t"
+        exit 4
+    }
+    if [ "$_y" = 1 ]; then
+        exec sh "$_kit" uninstall "$_t" --yes
+    fi
+    exec sh "$_kit" uninstall "$_t"
+}
+
+cmd_selfuninstall() {
+    _y=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -y|--yes) _y=1 ;;
+            *) usage_error "selfuninstall: unknown option: $1" ;;
+        esac
+        shift
+    done
+    _kit=$(find_kit_installer) || {
+        not_ready "metronome installer not found (kit checkout or user-level tool)"
+        next "sh <kit-checkout>/install.sh --global --uninstall"
+        exit 4
+    }
+    if [ "$_y" = 1 ]; then
+        exec sh "$_kit" --global --uninstall --yes
+    fi
+    exec sh "$_kit" --global --uninstall
+}
+
 # --- init: device identity + PROJECT.md auto-fill ---------------------------
 # Ids look like brisk-otter-42: readable, ASCII, valid_id-compatible. Entropy
 # comes from awk (POSIX has no $RANDOM); in `full` a collision against the
@@ -1816,7 +1886,7 @@ cmd_init() {
     exit 0
 }
 
-# --- help / version (§6.13) -------------------------------------------------
+# --- help / version (§6.14) -------------------------------------------------
 cmd_help() {
     cat <<'EOF'
 usage: metronome <command> [args]
@@ -1844,6 +1914,8 @@ Commands:
                                  serialized squash-merge (standard+)
   lang [<l>]                     show / switch the target language set
   upgrade [<kit-dir>]            update the install from a kit checkout
+  uninstall [target] [--yes]     remove the project artifact (via kit installer)
+  selfuninstall [--yes]          remove the user-level tool (dispatcher + cache)
   --help                         print this help
   --version                      print the metronome version
 
@@ -1907,5 +1979,7 @@ case "$_cmd" in
     merge)   cmd_merge "$@" ;;
     lang)    cmd_lang "$@" ;;
     upgrade) cmd_upgrade "$@" ;;
+    uninstall)     cmd_uninstall "$@" ;;
+    selfuninstall) cmd_selfuninstall "$@" ;;
     *)       usage_error "unknown command: $_cmd" ;;
 esac

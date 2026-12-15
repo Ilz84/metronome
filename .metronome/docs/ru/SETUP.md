@@ -124,10 +124,13 @@ ln -s AGENTS.md CLAUDE.md        # Claude Code/Anthropic
 проверь блок `Auto-filled by metronome init` и уточни назначение, врата и
 горячие файлы — ядро ссылается на этот файл.
 
-Снятие — `sh install.sh uninstall [target]`; на терминале он спрашивает
-подтверждение, `--yes`/`-y` пропускает вопрос, а неинтерактивный запуск
-(скрипты/CI) идёт без вопроса. M-зона metronome удаляется, пользовательские
-файлы (`PROJECT.md`, `config/`, `state/`) сохраняются.
+Снятие — `metronome uninstall [target] [--yes]` с глобальным инструментом (или
+`sh install.sh uninstall [target] [--yes]` из чек-аута kit). На терминале он
+спрашивает подтверждение, `--yes`/`-y` пропускает вопрос, а неинтерактивный
+запуск (скрипты/CI) идёт без вопроса. M-зона metronome удаляется,
+пользовательские файлы (`PROJECT.md`, `config/`, `state/`) и `agents/`
+сохраняются; повторный запуск сообщает `already uninstalled` и завершается с
+кодом 0.
 
 ## 9. Глобальная команда (опционально)
 
@@ -142,8 +145,11 @@ curl -fsSL https://raw.githubusercontent.com/Ilz84/metronome/v0.2.4/bootstrap.sh
 В проекте `metronome install` выполняет тот же поток, что `install.sh install .`;
 внутри установленного проекта `metronome` передаёт команды в `.metronome/metronome`;
 `metronome selfupdate` обновляет кэш инструмента; `metronome version` показывает
-версии инструмента и проекта (и дрейф). Переопределения: `METRONOME_SHARE`,
-`METRONOME_BIN`, `METRONOME_URL`.
+версии инструмента и проекта (и дрейф). `metronome selfuninstall` снимает сам
+инструмент (диспетчер и кэш; проектные установки самодостаточны),
+`sh install.sh --global --uninstall` — офлайн-эквивалент. Убери строку
+`~/.local/bin` из профиля оболочки, если добавлял её. Переопределения:
+`METRONOME_SHARE`, `METRONOME_BIN`, `METRONOME_URL`.
 
 ## 10. Termux (Android)
 

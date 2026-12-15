@@ -1,6 +1,7 @@
-# spec — простой и автоматический uninstall (queued)
+# spec — простой и автоматический uninstall (implemented)
 
-> Статус: **queued** — следующий небольшой проход после `simple-install`.
+> Статус: **implemented** (2026-12-15) — см. `CHANGELOG.md` `## Unreleased`,
+> `tests/test_uninstall.py` (UNI-1..12), `install.sh`, `kit/metronome`.
 > Цель: снятие metronome должно быть таким же простым и безпроблемным, как
 > установка: одна команда, идемпотентно, без ручного поиска путей и без
 > интерактивных сюрпризов в скриптах/CI.

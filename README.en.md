@@ -214,13 +214,19 @@ Every command prints `next:` as its final line — the ready next action.
 ```sh
 sh /tmp/metronome/install.sh update .      # update the core (does not touch your files)
 sh /tmp/metronome/install.sh uninstall .   # remove the kit
+metronome uninstall                        # the same with the global command
+metronome selfuninstall                    # remove the global command itself
 ```
 
 `update` overwrites only the core; `PROJECT.md`, `config/` and `state/` are left
 untouched. `uninstall` reverts what the installer itself did (the block in
 `AGENTS.md`, the directory, `core.hooksPath`), and prints a leftover check.
 History and the `claims` branch on the remote are not rewritten — it reports
-that too.
+that too. `metronome uninstall` works from anywhere in the project and is
+idempotent (a repeat run prints `already uninstalled`, exit code 0);
+`agents/` and your files are preserved. `metronome selfuninstall` removes only
+the dispatcher and cache — project installs are self-contained; the offline
+equivalent is `sh install.sh --global --uninstall`.
 
 </details>
 

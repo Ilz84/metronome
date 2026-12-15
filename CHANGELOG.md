@@ -12,13 +12,18 @@
   каталоге Termux, `pkg install -y git curl` (и `python` для `full`), установка
   из чек-аута kit или по закреплённому тегу, `init` на втором устройстве,
   глобальный `--global` и `PATH`. README RU/EN ссылается на раздел.
-
-### Запланировано
-
-- **Простой uninstall** — `works/spec_uninstall.md`: `metronome uninstall`
-  (артефакт проекта), `metronome selfuninstall` (диспетчер + кэш),
-  `install.sh --global --uninstall`; идемпотентно, non-TTY без зависаний,
-  U/S и `agents/` сохраняются.
+- **Простой uninstall.** `metronome uninstall [target] [--yes]` снимает M-зону
+  проекта из любого места (по умолчанию корень git-репо): удаляет
+  `.metronome/{core,docs,metronome,manifest.txt}` и блок из `AGENTS.md`,
+  возвращает `core.hooksPath`, сохраняет U/S (`PROJECT.md`, `config/`,
+  `state/`) и `agents/`; повторный запуск — `already uninstalled`, rc 0.
+  `metronome selfuninstall` удаляет только инструмент (диспетчер и кэш),
+  проектные установки не трогает; `sh install.sh --global --uninstall` —
+  офлайн-эквивалент. Non-TTY не зависает, на TTY один вопрос (`--yes`/`-y`
+  пропускает), опасные `METRONOME_SHARE`/`METRONOME_BIN` (пусто, относительные,
+  `..`, `/`, корень диска, `$HOME`) отвергаются до удаления. Один код: проектное снятие —
+  `do_uninstall`, инструмент — ветка `install.sh`; диспетчер и CLI делегируют
+  в kit. Тесты `tests/test_uninstall.py` UNI-1..12.
 
 ## 0.2.4 — 2026-12-14
 

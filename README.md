@@ -210,12 +210,18 @@ CLI — `.metronome/metronome`:
 ```sh
 sh /tmp/metronome/install.sh update .      # обновить ядро (твои файлы не трогает)
 sh /tmp/metronome/install.sh uninstall .   # снять kit
+metronome uninstall                        # то же с глобальной командой
+metronome selfuninstall                    # снять саму глобальную команду
 ```
 
 `update` перезаписывает только ядро; `PROJECT.md`, `config/` и `state/` остаются
 нетронутыми. `uninstall` возвращает то, что делал сам установщик (блок в
 `AGENTS.md`, каталог, `core.hooksPath`), и печатает проверку остатков. История и
 ветка `claims` на remote не переписываются — об этом он тоже сообщает.
+`metronome uninstall` работает из любого места проекта и идемпотентен
+(повторный запуск — `already uninstalled`, код 0), `agents/` и твои файлы
+сохраняются. `metronome selfuninstall` удаляет только диспетчер и кэш — проекты
+самодостаточны; офлайн-эквивалент — `sh install.sh --global --uninstall`.
 
 </details>
 

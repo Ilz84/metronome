@@ -1,6 +1,6 @@
 # HANDOFF — состояние и порядок работ
 
-> Дата: 2026-12-11. Для агента, впервые открывшего репозиторий.
+> Дата: 2026-12-15. Для агента, впервые открывшего репозиторий.
 > Репозиторий: этот клон (путь зависит от устройства/хоста; источник правды — файлы).
 > Ветка `main`; актуальный HEAD — `git log -1 --oneline`.
 > **Не коммитить, не пушить и не двигать теги без явной просьбы владельца.**
@@ -22,11 +22,12 @@
 Локальный указатель возобновления (deepwork, в `.gitignore`, не коммитится):
 `.slim/deepwork/metronome-main-upd/progress.md` — состояние проходов и следующий шаг.
 
-**Следующая задача (queued):** простой и автоматический `uninstall` —
-`works/spec_uninstall.md` (`metronome uninstall` / `metronome selfuninstall`).
-`simple-install` закрыт (проходы 1–2); тег `v0.2.4` поставлен на `89cb00b` и
-запушен (CI release-check — от тега). Termux-инструкция добавлена в `SETUP` §10 и README.
-Хед `.slim/deepwork/simple-install.md` (completed).
+**Следующая задача:** queued-прохода нет — простой `uninstall` закрыт (сессия
+2026-12-15, `works/spec_uninstall.md` реализована). Дальше — A2A (отложена
+владельцем) или мелкие follow-up из §4. `simple-install` закрыт (проходы 1–2);
+тег `v0.2.4` поставлен на `89cb00b` и запушен (CI release-check — от тега).
+Termux-инструкция добавлена в `SETUP` §10 и README. Хед
+`.slim/deepwork/simple-install.md` (completed).
 
 ## 1. Ценности (кратко)
 
@@ -46,6 +47,27 @@
 - `tests/` + `.github/workflows/ci.yml` — гейты; `VERSION`, `CHANGELOG.md` — релиз.
 
 ## 3. Текущее состояние
+
+**Сессия 2026-12-15 — простой uninstall (`works/spec_uninstall.md` реализована):**
+
+- `metronome uninstall [target] [--yes]` снимает артефакт проекта (M-зону и
+  блок в `AGENTS.md`, возвращает `core.hooksPath`), по умолчанию — корень
+  git-репо; U/S (`PROJECT.md`, `config/`, `state/`) и `agents/` сохраняются;
+  идемпотентно (`already uninstalled`, rc 0); non-TTY без вопросов, на TTY один
+  `y/N` (`--yes`/`-y` пропускает).
+- `metronome selfuninstall [--yes]` и `sh install.sh --global --uninstall`
+  удаляют только инструмент (диспетчер + кэш), проектные установки не трогают;
+  один код — `do_uninstall` и `do_global_uninstall` в `install.sh`, диспетчер
+  делегирует к кэшу, `kit/metronome` (через `exec`) — к `METRONOME_KIT_DIR` или
+  кэшу; опасные `METRONOME_SHARE`/`METRONOME_BIN` (пусто, относительные, `..`,
+  `/`, корень диска, `$HOME`) отвергаются до `rm` (rc 1).
+- Доказательство: `tests/test_uninstall.py` UNI-1..12; полный `pytest` —
+  142 passed, 3 skipped (482 с); targeted (lifecycle/block/hooks/profiles/
+  global/docs) — 53 passed; parity ok, ruff ok, syntax ok, doctor READY.
+  Oracle gate attempt 2 — APPROVE.
+  Спека `works/spec_uninstall.md` помечена implemented; контракт CLI —
+  `works/spec_cli.md` §6.13; docs SETUP en/ru, README RU/EN, CHANGELOG
+  `## Unreleased`; dogfood синхронизирован (`sh install.sh update .`).
 
 **Сессия 2026-12-14 — Termux-инструкция + постановка uninstall (docs-only):**
 
@@ -427,17 +449,21 @@
 - ⏳ **Реализация A2A** (адаптер, auth, push, тесты) — отдельный backlog-проход;
   кода, SDK и зависимостей в этом проходе нет.
 
+**Закрыто в проходе «простой uninstall» (2026-12-15):**
+
+- ✅ **Простое и автоматическое снятие** — `works/spec_uninstall.md`:
+  `metronome uninstall [target] [--yes]` (артефакт проекта),
+  `metronome selfuninstall [--yes]` (диспетчер + кэш),
+  `sh install.sh --global --uninstall` (офлайн-эквивалент); идемпотентность,
+  non-TTY без зависаний, guard-пути, U/S и `agents/` целы. Доказательство:
+  `tests/test_uninstall.py` UNI-1..12.
+
 **Осталось:**
 
-1. **Uninstall (queued, следующий проход).** `works/spec_uninstall.md`:
-   `metronome uninstall [target]` (артефакт проекта через существующий
-   `do_uninstall`), `metronome selfuninstall` (только диспетчер + кэш),
-   `install.sh --global --uninstall`. Требования: идемпотентно, non-TTY без
-   зависаний, U/S и `agents/` не трогать, один код, тесты UNI-*.
-2. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
+1. **A2A-реализация** — отложена владельцем; отдельный проход по готовому
    `works/spec_a2a.md` (не дизайн).
-3. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
-4. **Follow-up (мелочи, не приоритет):** матрица STA в `works/spec_tests.md`
+2. **T4.2 verdict hook** — осознанно отклонён владельцем (advisory).
+3. **Follow-up (мелочи, не приоритет):** матрица STA в `works/spec_tests.md`
    не знает STA-9/STA-10 и цитирует старую CI-команду `py_compile`
    (спека/CI/тест — три формулировки); CI `kit/tools/*.py` vs STA-2
    `kit/**/*.py` (сегодня эквивалентно); P3-хвосты вердикта s1
@@ -492,9 +518,6 @@
   NOT_READY` (хуки не трогаются); rc4 — врата `doctor`/`start`. Авто-блок в
   `PROJECT.md` пишется по-английски (ядро и так en-канон); значения помечены
   `(not detected)`, если стек не распознан.
-- Проход 2 (global tool/bootstrap/dispatcher) ещё не начат: команды `metronome`
-  в PATH и `curl|sh` пока нет; установка — `git clone` + `sh install.sh install .`.
-
 - Теги: `v0.1.0` → `affb1ec` (legacy, без `CHANGELOG` в теге; пробел описан в
   текущем `CHANGELOG`), `v0.1.1` → `b7c0eab`, `v0.1.2` → `3a1edd5`, `v0.2.0` →
   `c5db574`, `v0.2.1` → `6671ce3`, `v0.2.2` → `a4305ed`, `v0.2.3` → `f59ddfb`,
@@ -516,9 +539,12 @@
   токен-путь с `=`/`-` как флаг, а не target (трейд ради `install --dry-run` из
   подкаталога); `upgrade` вне проекта — подсказка, не команда. Checksum не
   обещается: целостность держится на пине по тегу и сверке `VERSION`.
-- Снятие глобального инструмента пока ручное (`rm` диспетчера и кэша): команды
-  `metronome uninstall`/`selfuninstall` нет — это queued-работа
-  (`works/spec_uninstall.md`); проектное снятие есть в `install.sh uninstall`.
+- Снятие: проект — `metronome uninstall` / `sh install.sh uninstall`;
+  инструмент — `metronome selfuninstall` / `sh install.sh --global --uninstall`.
+  Оба идемпотентны (повтор → `already uninstalled`, rc 0), non-TTY не
+  спрашивают, опасные `METRONOME_SHARE`/`METRONOME_BIN` (пусто, относительные,
+  `..`, `/`, корень диска, `$HOME`) отвергаются до удаления; `PATH`-строка
+  профиля не переписывается (только печатается).
 - Shellcheck — opt-in; в CI нет притворного шага.
 - `release-check` теперь запускается на push тега (`tags: ['v*']`); джоб `test`
   тянет теги (`fetch-depth: 0`) — от этого зависит `REL-2`.
@@ -598,6 +624,17 @@ REL-2/DOG (`-n0`) — 4 passed. GitHub Actions: push `main` на `89cb00b` — s
 `test_dogfood` — 16 passed, 1 skipped (shellcheck); dogfood `sh install.sh
 update .` → `.metronome/docs/ru/SETUP.md` §10 на месте. Продуктовый код не
 менялся; `works/spec_uninstall.md` — queued, не реализован.
+
+**Последняя проверка (2026-12-15, простой uninstall):** полный `pytest`
+(default `-n auto`, кэп 4) — 142 passed, 3 skipped (481.86 с; скипы: opt-in
+T4.2, shellcheck и POSIX-only pty TTY-тест). `tests/test_uninstall.py`
+UNI-1..12 — 11 passed, 1 skipped (Windows); targeted lifecycle/block/hooks/
+profiles/global/docs — 53 passed.
+`tests/parity.py --root .` — ok; `sh -n`/`dash -n` для `install.sh`,
+`bootstrap.sh`, `kit/metronome` — rc 0; `ruff check .` — ok; dogfood
+`sh install.sh update .` → manifest/marker 0.2.4; `doctor` — READY (warn
+registry offline — известный офлайн-фактор); `git diff --check` — rc 0.
+Реальный `~/.local` не трогался (UNI-8).
 
 **Последняя проверка (2026-12-14, проход 2 simple-install):** полный `pytest`
 (default `-n auto`, кэп 4) — 130 passed, 2 skipped (389.57 с; скипы: opt-in
