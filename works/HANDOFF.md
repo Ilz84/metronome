@@ -48,6 +48,20 @@ follow-up из §4 закрыты (сессия 2026-12-15, «полировка
 
 ## 3. Текущее состояние
 
+**Сессия 2026-12-15 — схемы устройства (`DIAGRAMS.md`):**
+
+- `kit/docs/{en,ru}/DIAGRAMS.md` — 11 человекочитаемых схем/таблиц, разделённых
+  по сути: общая карта системы, три уровня kit/инструмент/проект, карта
+  владения M/U/S, установка от curl до READY, один такт задачи, реестр `claims`
+  и аренда, проверки merge против вердикта, поручни и стены, глобальный
+  диспетчер/кэш/selfupdate, пайплайн дашборда, таблица ситуаций. Подписи схем
+  на английском (en-канон), проза переведена; parity зелёный.
+- `install.sh` копирует `DIAGRAMS.md` в `.metronome/docs/$lang/` во всех
+  профилях; dogfood `.metronome/docs/ru/DIAGRAMS.md` синхронизирован.
+- README RU/EN получили раздел «Схемы» / «Diagrams» со ссылкой на документ.
+- Доказательство: parity ok; targeted docs/profiles/static/dogfood/release —
+  34 passed, 1 skipped; полный `pytest` — 143 passed, 3 skipped (399.36 с).
+
 **Сессия 2026-12-15 — переходящий тег `latest`:**
 
 - Все пользовательские URL установки (`README.md`, `README.en.md`,
@@ -700,6 +714,16 @@ opt-in T4.2, shellcheck и POSIX-only pty TTY-тест). Targeted
 `bootstrap.sh`, `kit/metronome` — rc 0; `ruff check .` — ok; dogfood
 `sh install.sh update .` → `.metronome/docs/ru/GUIDE.md` и `CORE.md`
 синхронизированы; `doctor` — READY.
+
+**Последняя проверка (2026-12-15, схемы устройства `DIAGRAMS.md`):** полный
+`pytest` (default `-n auto`, кэп 4) — 143 passed, 3 skipped (399.36 с; скипы:
+opt-in T4.2, shellcheck и POSIX-only pty TTY-тест); targeted
+`tests/test_docs_integrity.py tests/test_profiles_lang.py tests/test_static.py
+tests/test_dogfood.py tests/test_release_integrity.py` — 34 passed, 1 skipped.
+`tests/parity.py --root .` — ok; `sh -n`/`dash -n` для `install.sh` — rc 0;
+`ruff check .` — ok; dogfood `sh install.sh update .` → `docs/ru (6 files)`;
+`doctor` — READY (warn registry: no python interpreter); `git diff --check` —
+rc 0.
 
 **Последняя проверка (2026-12-15, переходящий тег `latest`):** полный `pytest`
 (default `-n auto`, кэп 4) — 143 passed, 3 skipped (433.82 с; скипы: opt-in

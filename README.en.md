@@ -44,6 +44,14 @@ Bash)**, and **Termux (Android)**:
   - Systems: [Linux](kit/docs/en/GUIDE.md#linux), [Windows 11](kit/docs/en/GUIDE.md#windows-11), [Termux (Android)](kit/docs/en/GUIDE.md#termux-android)
 - [SETUP.md — device and project setup](kit/docs/en/SETUP.md)
 
+## Diagrams
+
+How metronome is put together at different levels and what happens in different
+situations — see **[DIAGRAMS.md: maps and flows](kit/docs/en/DIAGRAMS.md)**: system
+map, the three levels, ownership map, installation, one beat, the `claims`
+registry, verdict and merge, guardrails and walls, global tool, dashboard, and a
+table of situations.
+
 ## Quick start
 
 Global tool — once per machine (user-level, no sudo):
